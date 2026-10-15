@@ -1,4 +1,8 @@
-from Sensor_Config import SENSORS
+from Signal_Simulator import SensorSimulator
 
-print(SENSORS[0])
-print(SENSORS[8])
+simulator = SensorSimulator()
+
+readings = simulator.read_all()
+
+for sensor_name, value in readings.items():
+    print(sensor_name, value)
