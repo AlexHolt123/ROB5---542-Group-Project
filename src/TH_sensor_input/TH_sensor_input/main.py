@@ -1,6 +1,6 @@
-from Signal_Simulator import SensorSimulator
+from Signal_Simulator import SignalSimulator
 
-simulator = SensorSimulator()
+simulator = SignalSimulator()
 
 readings = simulator.read_all()
 
