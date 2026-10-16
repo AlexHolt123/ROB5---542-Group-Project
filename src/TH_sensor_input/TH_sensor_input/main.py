@@ -1,85 +1,202 @@
 import time
 
-from Signal_Processing import SignalProcessing
-from Signal_Reading import SignalReader
 from Sensor_Config import SENSORS
+from Signal_Reading import SignalReader
+from Signal_Processing import SignalProcessing
+from Signal_Plotting import SignalPlotter
+from Data_Logging import DataLogger
 
-#Indstillinger for Sample Rate mm.
 
-Sample_Rate_Hz = 500 #Hz
-Sample_Period = 1.0 / Sample_Rate_Hz
 
-Print_Rate_Hz = 10 #Hz
-Print_Period = 1.0 / Print_Rate_Hz
+# SETTINGS
 
-#Her siger vi om det er simulation eller hardware mode
-reader = SignalReader(mode="simulation")
 
-processor = SignalProcessing(
-    sample_rate=Sample_Rate_Hz
+SAMPLE_RATE_HZ = 500
+
+SAMPLE_PERIOD = (
+    1.0 / SAMPLE_RATE_HZ
+)
+
+PRINT_RATE_HZ = 2
+
+PRINT_PERIOD = (
+    1.0 / PRINT_RATE_HZ
 )
 
 
-#Hvis vi bruger simulations mode
 
-reader.set_slip(2, 500)
-reader.set_force(8,1000)
+# CREATE SYSTEM COMPONENTS
 
-#Timing
 
-next_sample_time = time.perf_counter()
-next_print_time = time.perf_counter()
+reader = SignalReader(
+    mode="simulation"
+)
 
-#Loop af vores læste data
+processor = SignalProcessing(
+    sample_rate=SAMPLE_RATE_HZ
+)
+
+plotter = SignalPlotter(
+    sample_rate=SAMPLE_RATE_HZ,
+    window_seconds=5,
+    update_rate=10
+)
+
+logger = DataLogger()
+
+
+
+# SIMULATED TEST CONDITIONS
+
+
+# Simulated slip:
+# ID 2 = ElecIndex_2
+reader.set_slip(
+    2,
+    500
+)
+
+# Simulated force:
+# ID 8 = ResisIndex_8
+reader.set_force(
+    8,
+    1000
+)
+
+
+
+# TIMING
+
+
+start_time = time.perf_counter()
+
+next_sample_time = start_time
+next_print_time = start_time
+
+
+
+# MAIN LOOP
+
 
 try:
+
     while True:
 
         current_time = time.perf_counter()
 
+        
+        # SAMPLE
+        
+
         if current_time >= next_sample_time:
+
+            # Time since program started
+            elapsed_time = (
+                current_time
+                - start_time
+            )
+
+            
+            # Read sensors
+            
 
             readings = reader.read_all()
 
-            processed = processor.process_all(readings)
+            
+            # Process signals
+            
 
-            next_sample_time += Sample_Period
+            processed = (
+                processor.process_all(
+                    readings
+                )
+            )
+
+            
+            # Log data
+            
+
+            logger.log(
+                elapsed_time,
+                processed
+            )
+
+            
+            # Update plot buffers
+            
+
+            plotter.add_sample(
+                elapsed_time,
+                processed
+            )
+
+            # Next 500 Hz sample
+            next_sample_time += (
+                SAMPLE_PERIOD
+            )
+
+
+            
+            # Terminal Status
+            
 
             if current_time >= next_print_time:
 
-                print("\n------------------------------------------")
+                print(
+                    "\n------------------------------"
+                )
+
+                print(
+                    f"Time: "
+                    f"{elapsed_time:.2f} s"
+                )
+
+                print(
+                    "\nSlip magnitudes:"
+                )
 
                 for sensor_id, sensor in SENSORS.items():
 
-                    sensor_name = sensor["name"]
-                    sensor_type = sensor["type"]
+                    if (
+                        sensor["type"]
+                        == "piezoelectric"
+                    ):
 
+                        name = sensor["name"]
 
-
-                    if sensor_type == "piezoelectric":
-
-                        raw = processed[sensor_name]["raw"]
-                        bandpass = processed[sensor_name]["bandpass"]
-                        slip = processed[sensor_name]["bandpass"]
-
-                        print(
-                            f"{sensor_name:<18}"
-                            f" Raw: {raw:<6}"
-                            f" Bandpass: {bandpass:>8.2f}"
-                            f" Slip: {slip:>8.2f}"
+                        slip = (
+                            processed[name][
+                                "slip_magnitude"
+                            ]
                         )
 
-                    elif sensor_type == "piezoresistive":
-
-                        raw = processed[sensor_name]["raw"]
-
                         print(
-                            f"{sensor_name:<18}"
-                            f" Raw: {raw}"
+                            f"{name:<18}"
+                            f"{slip:>8.2f}"
                         )
 
-                next_print_time += Print_Period
+                next_print_time += (
+                    PRINT_PERIOD
+                )
+
+
+
+# Shutdown
 
 
 except KeyboardInterrupt:
-    print("\nProgrammet er stoppet af brugeren.")
+
+    print(
+        "\nStopping tactile sensor system..."
+    )
+
+
+finally:
+
+    logger.close()
+
+    plotter.close()
+
+    print(
+        "Sensor system stopped."
+    )
