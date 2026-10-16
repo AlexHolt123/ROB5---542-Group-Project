@@ -20,16 +20,19 @@ class DataLogger:
 
         #Create file name
 
-        timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+        self.file_path = (self.log_directory / "sensor_log.csv")
 
-        self.file_path = (self.log_directory / f"sensor_log_{timestamp}.csv")
+                #timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+
+                #self.file_path = (self.log_directory / f"sensor_log_{timestamp}.csv")
 
         #Sensor Grupper
 
         self.all_sensors = []
         self.piezo_sensors = []
+        self.resistive_sensors = []
 
-        for sensor_id, sensor in SENSORS.itmes():
+        for sensor_id, sensor in SENSORS.items():
 
             sensor_name = sensor["name"]
 
@@ -38,6 +41,9 @@ class DataLogger:
             if sensor["type"] == "piezoelectric":
 
                 self.piezo_sensors.append(sensor_name)
+
+            elif sensor["type"] == "piezoresistive":
+                self.resistive_sensors.append(sensor_name)
 
         # Open CSV
 

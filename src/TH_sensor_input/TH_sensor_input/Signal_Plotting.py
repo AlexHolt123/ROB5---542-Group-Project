@@ -51,7 +51,7 @@ class SignalPlotter:
 
         plt.ion()
 
-        self.figure, self.axes = plt.subplotss(3, 1, figsize = (12,9), sharex = True)
+        self.figure, self.axes = plt.subplots(3, 1, figsize = (12,9), sharex = True)
 
         self.piezo_raw_axis = self.axes[0]
         self.slip_axis = self.axes[1]
@@ -72,9 +72,9 @@ class SignalPlotter:
 
         self.piezo_raw_axis.set_ylabel("ADC value")
 
-        self.peizo_raw_axis.grid(True)
+        self.piezo_raw_axis.grid(True)
 
-        self.peizo_raw_axis.legend(loc = "upper right")
+        self.piezo_raw_axis.legend(loc = "upper right")
 
         #Slip Magnitude
 
@@ -183,7 +183,7 @@ class SignalPlotter:
 
         for axis in self.axes:
 
-            axis.set_xlin(oldest_time, newest_time)
+            axis.set_xlim(oldest_time, newest_time)
 
             axis.relim()
             axis.autoscale_view(scalex = False, scaley = True)
@@ -199,4 +199,3 @@ class SignalPlotter:
 
         plt.ioff()
         plt.close(self.figure)
-        
