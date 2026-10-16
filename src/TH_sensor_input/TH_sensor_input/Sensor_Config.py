@@ -44,42 +44,43 @@ SENSORS = {
     6: {
         "name": "ResisPalm_6",
         "type": "piezoresistive",
-        "adc": 1,
-        "channel": 6
-    },
+        "adc": 2,
+        "channel": 0
+        },
 
     7: {
         "name": "ResisThumb_7",
         "type": "piezoresistive",
-        "adc": 1,
-        "channel": 7
+        "adc": 2,
+        "channel": 1
     },
 
     8: {
         "name": "ResisIndex_8",
         "type": "piezoresistive",
         "adc": 2,
-        "channel": 0
+        "channel": 2
     },
 
     9: {
         "name": "ResisMiddle_9",
         "type": "piezoresistive",
         "adc": 2,
-        "channel": 1
+        "channel": 3
     },
 
     10: {
         "name": "ResisRing_10",
         "type": "piezoresistive",
         "adc": 2,
-        "channel": 2
+        "channel": 4
     },
 
     11: {
         "name": "ResisPinky_11",
         "type": "piezoresistive",
         "adc": 2,
-        "channel": 3
+        "channel": 5
     }
+
 }

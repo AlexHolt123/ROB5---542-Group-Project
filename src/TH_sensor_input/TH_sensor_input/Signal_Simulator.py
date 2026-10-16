@@ -6,7 +6,7 @@ ADC_MAX = 4095
 
 class SignalSimulator:
 
-    def _init_(self):
+    def __init__(self):
 
         #Simulate Force
         self.force = {}

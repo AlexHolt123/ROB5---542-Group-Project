@@ -1,72 +1,46 @@
+from Signal_Simulator import SignalSimulator
 
-from machine import Pin, SPI
-import time
+class SignalReader:
+    def __init__(self, mode="simulation"):
 
+        self.mode = mode
 
-SENSORS = { #Dette skal ændres når vi finder ud af hvilke sensorer er på hvilken kanal
-    0: "ElecPalm_1",
-    1: "ElecThumb_2",
-    2: "ElecIndex_3",
-    3: "ElecMiddle_4",
-    4: "ElecRing_5",
-    5: "ElecPinky_6",
+        if self.mode == "simulation":
+            self.simulator = SignalSimulator()
 
-    6: "ResisPalm_1",
-    7: "ResisThumb_2",
-    8: "ResisIndex_3",
-    9: "ResisMiddle_4",
-    10: "ResisRing_5",
-    11: "ResisPinky_6"
-}
+        elif self.mode == "hardware":
 
-#SPI interface setup
-spi = SPI(
-    0,
-    baudrate=1000000,
-    polarity=0,
-    phase=0,
-    sck=Pin(18),
-    mosi=Pin(19),
-    miso=Pin(16)
-)
+            raise NotImplementedError(
+                "Hardware reading is not implemnted yet."
+            )
 
-#Chip select pin setup
-cs1 = Pin(17, Pin.OUT)
-cs2 = Pin(20, Pin.OUT)
+        else: 
+            raise ValueError(
+                "Mode must be 'simulation' or 'hardware'."
+            )
 
-#ADC are inactive when CS is high
-cs1.value(1)
-cs2.value(1)
+    def read_all(self):
 
-def read_mcp3208(channel, cs):
-    if channel < 0 or channel > 7:
-        raise ValueError("Channel must be between 0 and 7")
+        if self.mode == "simulation":
+            return self.simulator.read_all()
 
-    tx = bytearray(3)
-    rx = bytearray(3)
+        elif self.mode == "hardware":
+            pass
 
-    tx[0] = 0x06 | (channel >> 2)  # Start bit + single-ended mode + channel
-    tx[1] = ((channel & 0x03) << 6)
-    tx[2] = 0x00  # Don't care byte
+    def set_force(self, sensor_id, force_level):
+        # Dette bruger vi kun når vi er i simulation mode
 
-    cs.value(0)  # Activate the chip select
-    spi.write_readinto(tx, rx)  # Send the command and read the response
-    cs.value(1)  # Deactivate the chip select
-    value = ((rx[1] & 0x0F) << 8) | rx[2]  # Combine the response bytes and reconstruct the 12-bit value
-    return value
+        if self.mode == "simulation":
+            self.simulator.set_force(
+                sensor_id,
+                force_level
+            )
 
+    def set_slip(self, sensor_id, slip_level):
+        #Dette bruger vi kun når vi er i simulation mode
 
-while True:
-
-    values = []
-
-    for channel in range(8):
-        values.append(read_mcp3208(channel, cs1))
-
-    for channel in range(8):
-        values.append(read_mcp3208(channel, cs2))
-
-    print("Sensor values:", values)
-
-    time.sleep(0.01)  # Delay for 0.01 second before the next reading
-
+        if self.mode == "simulation":
+            self.simulator.set_slip(
+                sensor_id,
+                slip_level
+            )
