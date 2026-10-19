@@ -97,10 +97,13 @@ try:
                 processed
             )
 
-            plotter.add_sample(
+            plot_open = plotter.add_sample(
                 elapsed_time,
                 processed
             )
+
+            if not plot_open:
+                break
 
 
             next_sample_time += (

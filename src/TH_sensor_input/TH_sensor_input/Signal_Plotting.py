@@ -121,6 +121,9 @@ class SignalPlotter:
 
     def add_sample(self, timestamp, processed): 
 
+        if not plt.fignum_exists(self.figure.number):
+            return False
+
         #Store Time
 
         self.time_buffer.append(timestamp)
@@ -148,7 +151,12 @@ class SignalPlotter:
 
             self.last_update_time = timestamp
 
+        return True
+
     def update_plot(self):
+
+        if not plt.fignum_exists(self.figure.number):
+            return
 
         times = list(self.time_buffer)
 
@@ -191,7 +199,8 @@ class SignalPlotter:
         self.figure.canvas.draw_idle()
         self.figure.canvas.flush_events()
 
-        plt.pause(0.001)
+        if plt.fignum_exists(self.figure.number):
+            plt.pause(0.001)
 
 
 
