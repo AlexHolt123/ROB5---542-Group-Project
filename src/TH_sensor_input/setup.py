@@ -23,7 +23,7 @@ setup(
         ],
     },
     entry_points={
-        'console_scripts': [
+        'console_scripts': ['tactile_processing_node = TH_sensor_input.tactile_processing_node:main',
         ],
     },
 )
