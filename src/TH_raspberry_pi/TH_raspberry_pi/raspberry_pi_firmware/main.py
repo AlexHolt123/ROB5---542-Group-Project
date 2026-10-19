@@ -1,5 +1,6 @@
 import sys
 import time
+import random
 
 from machine import Pin, SPI
 
@@ -9,18 +10,21 @@ from machine import Pin, SPI
 # ================================================
 
 SAMPLE_RATE_HZ = 500
-SAMPLE_PERIOD_US = int(1_000_000 / SAMPLE_RATE_HZ)
+
+SAMPLE_PERIOD_US = int(
+    1_000_000 / SAMPLE_RATE_HZ
+)
 
 
 # ================================================
-# SPI PIN CONFIGURATION
+# SPI CONFIGURATION
 # ================================================
 
-# Shared SPI bus:
+# Shared by both MCP3208 ADCs
 #
-# GP18 -> MCP3208 CLK
-# GP19 -> MCP3208 DIN
-# GP16 <- MCP3208 DOUT
+# GP18 -> CLK
+# GP19 -> DIN / MOSI
+# GP16 <- DOUT / MISO
 
 spi = SPI(
     0,
@@ -34,7 +38,7 @@ spi = SPI(
 
 
 # ================================================
-# CHIP SELECT PINS
+# CHIP SELECT
 # ================================================
 
 # FSR / piezoresistive MCP3208
@@ -53,35 +57,39 @@ CS_PIEZO = Pin(
 
 
 # ================================================
-# MCP3208 READ FUNCTION
+# HELPER
+# ================================================
+
+def clamp(value, minimum=0, maximum=4095):
+
+    if value < minimum:
+        return minimum
+
+    if value > maximum:
+        return maximum
+
+    return value
+
+
+# ================================================
+# MCP3208 READ
 # ================================================
 
 def read_mcp3208(channel, chip_select):
 
     if channel < 0 or channel > 7:
+
         raise ValueError(
             "MCP3208 channel must be 0-7"
         )
 
-    # --------------------------------------------
-    # CREATE SPI COMMAND
-    # --------------------------------------------
-
     tx = bytearray(3)
     rx = bytearray(3)
 
-    # Start bit + single-ended mode + channel D2
+    # MCP3208 SPI command
     tx[0] = 0x06 | (channel >> 2)
-
-    # Channel bits D1 and D0
     tx[1] = (channel & 0x03) << 6
-
     tx[2] = 0x00
-
-
-    # --------------------------------------------
-    # READ ADC
-    # --------------------------------------------
 
     chip_select.value(0)
 
@@ -92,11 +100,6 @@ def read_mcp3208(channel, chip_select):
 
     chip_select.value(1)
 
-
-    # --------------------------------------------
-    # COMBINE 12-BIT RESULT
-    # --------------------------------------------
-
     value = (
         ((rx[1] & 0x0F) << 8)
         | rx[2]
@@ -106,10 +109,174 @@ def read_mcp3208(channel, chip_select):
 
 
 # ================================================
+# REAL HARDWARE SENSOR READING
+# ================================================
+
+def get_hardware_sensor_values():
+
+    # --------------------------------------------
+    # PIEZOELECTRIC MCP3208
+    # --------------------------------------------
+
+    piezo_values = []
+
+    for channel in range(6):
+
+        value = read_mcp3208(
+            channel,
+            CS_PIEZO
+        )
+
+        piezo_values.append(
+            value
+        )
+
+
+    # --------------------------------------------
+    # PIEZORESISTIVE / FSR MCP3208
+    # --------------------------------------------
+
+    fsr_values = []
+
+    for channel in range(6):
+
+        value = read_mcp3208(
+            channel,
+            CS_FSR
+        )
+
+        fsr_values.append(
+            value
+        )
+
+
+    # Sensor order:
+    #
+    # 0-5  = piezoelectric
+    # 6-11 = piezoresistive
+
+    return (
+        piezo_values
+        + fsr_values
+    )
+
+
+# ================================================
+# SIMULATED SENSOR READING
+# ================================================
+
+def get_simulated_sensor_values(sequence_number):
+
+    # --------------------------------------------
+    # NORMAL PIEZO VALUES
+    # --------------------------------------------
+
+    piezo_values = []
+
+    for i in range(6):
+
+        value = (
+            2048
+            + random.randint(-3, 3)
+        )
+
+        piezo_values.append(
+            value
+        )
+
+
+    # --------------------------------------------
+    # NORMAL FSR VALUES
+    # --------------------------------------------
+
+    fsr_values = []
+
+    for i in range(6):
+
+        value = (
+            300
+            + random.randint(-5, 5)
+        )
+
+        fsr_values.append(
+            value
+        )
+
+
+    # ============================================
+    # SIMULATED TEST CYCLE
+    # ============================================
+
+    # Repeat every 6 seconds
+
+    cycle_length = (
+        SAMPLE_RATE_HZ * 6
+    )
+
+    cycle_position = (
+        sequence_number
+        % cycle_length
+    )
+
+
+    # --------------------------------------------
+    # INDEX FINGER CONTACT
+    # --------------------------------------------
+
+    # From second 1 to second 4:
+    #
+    # Simulate the index finger pressing
+    # against the cable.
+
+    if (
+        SAMPLE_RATE_HZ
+        <= cycle_position
+        < SAMPLE_RATE_HZ * 4
+    ):
+
+        fsr_values[2] = (
+            1300
+            + random.randint(-15, 15)
+        )
+
+
+    # --------------------------------------------
+    # INDEX FINGER SLIP
+    # --------------------------------------------
+
+    # From second 2 to second 3:
+    #
+    # Simulate vibration/slip on
+    # ElecIndex_2.
+
+    if (
+        SAMPLE_RATE_HZ * 2
+        <= cycle_position
+        < SAMPLE_RATE_HZ * 3
+    ):
+
+        piezo_values[2] = clamp(
+            2048
+            + random.randint(
+                -450,
+                450
+            )
+        )
+
+
+    return (
+        piezo_values
+        + fsr_values
+    )
+
+
+# ================================================
 # TIMING
 # ================================================
 
-next_sample_time = time.ticks_us()
+next_sample_time = (
+    time.ticks_us()
+)
 
 sequence_number = 0
 
@@ -120,69 +287,43 @@ sequence_number = 0
 
 while True:
 
-    current_time = time.ticks_us()
+    current_time = (
+        time.ticks_us()
+    )
 
     if time.ticks_diff(
         current_time,
         next_sample_time
     ) >= 0:
 
-        # ========================================
-        # READ PIEZOELECTRIC ADC
-        # ========================================
-
-        # GP20 selects the piezo MCP3208.
-        #
-        # CH0 ElecPalm
-        # CH1 ElecThumb
-        # CH2 ElecIndex
-        # CH3 ElecMiddle
-        # CH4 ElecRing
-        # CH5 ElecPinky
-
-        piezo_values = [
-            read_mcp3208(
-                channel,
-                CS_PIEZO
-            )
-            for channel in range(6)
-        ]
-
 
         # ========================================
-        # READ FSR ADC
+        # SENSOR ACQUISITION
         # ========================================
 
-        # GP17 selects the FSR MCP3208.
-        #
-        # CH0 ResisPalm
-        # CH1 ResisThumb
-        # CH2 ResisIndex
-        # CH3 ResisMiddle
-        # CH4 ResisRing
-        # CH5 ResisPinky
+        # ----------------------------------------
+        # CURRENTLY:
+        # simulated sensors
+        # ----------------------------------------
 
-        fsr_values = [
-            read_mcp3208(
-                channel,
-                CS_FSR
-            )
-            for channel in range(6)
-        ]
-
-
-        # ========================================
-        # COMPLETE 12-SENSOR SCAN
-        # ========================================
-
-        sensor_values = (
-            piezo_values
-            + fsr_values
+        sensor_values = get_simulated_sensor_values(
+            sequence_number
         )
 
 
+        # ----------------------------------------
+        # LATER, WHEN PCB IS READY:
+        #
+        # Replace the line above with:
+        #
+        # sensor_values = get_hardware_sensor_values()
+        #
+        # NOTHING BELOW THIS POINT CHANGES.
+        # ----------------------------------------
+
+
         # ========================================
-        # CREATE USB PACKET
+        # CREATE DATA PACKET
         # ========================================
 
         packet = (
@@ -198,10 +339,12 @@ while True:
 
 
         # ========================================
-        # SEND TO COMPUTER
+        # SEND OVER USB
         # ========================================
 
-        sys.stdout.write(packet)
+        sys.stdout.write(
+            packet
+        )
 
 
         # ========================================
@@ -211,14 +354,17 @@ while True:
         sequence_number += 1
 
         if sequence_number > 999999999:
+
             sequence_number = 0
 
 
         # ========================================
-        # NEXT 500 Hz SCAN
+        # NEXT 500 Hz SAMPLE
         # ========================================
 
-        next_sample_time = time.ticks_add(
-            next_sample_time,
-            SAMPLE_PERIOD_US
+        next_sample_time = (
+            time.ticks_add(
+                next_sample_time,
+                SAMPLE_PERIOD_US
+            )
         )
