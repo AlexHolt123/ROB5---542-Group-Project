@@ -1,0 +1,25 @@
+[1.497s] Invoking command in '/home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/src/TH_raspberry_pi': DEBUGINFOD_URLS=https://debuginfod.ubuntu.com PYTHONPATH=/home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/build/TH_raspberry_pi/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/install/TH_raspberry_pi/lib/python3.12/site-packages:${PYTHONPATH} /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py egg_info --egg-base ../../build/TH_raspberry_pi build --build-base /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/build/TH_raspberry_pi/build install --record /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/build/TH_raspberry_pi/install.log --install-scripts $base/lib/TH_raspberry_pi --single-version-externally-managed install_data
+[1.973s] running egg_info
+[2.008s] writing ../../build/TH_raspberry_pi/TH_raspberry_pi.egg-info/PKG-INFO
+[2.008s] writing dependency_links to ../../build/TH_raspberry_pi/TH_raspberry_pi.egg-info/dependency_links.txt
+[2.009s] writing entry points to ../../build/TH_raspberry_pi/TH_raspberry_pi.egg-info/entry_points.txt
+[2.009s] writing requirements to ../../build/TH_raspberry_pi/TH_raspberry_pi.egg-info/requires.txt
+[2.009s] writing top-level names to ../../build/TH_raspberry_pi/TH_raspberry_pi.egg-info/top_level.txt
+[2.080s] reading manifest file '../../build/TH_raspberry_pi/TH_raspberry_pi.egg-info/SOURCES.txt'
+[2.080s] adding license file 'LICENSE'
+[2.081s] writing manifest file '../../build/TH_raspberry_pi/TH_raspberry_pi.egg-info/SOURCES.txt'
+[2.081s] running build
+[2.081s] running build_py
+[2.081s] copying TH_raspberry_pi/pico_serial_node.py -> /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/build/TH_raspberry_pi/build/lib/TH_raspberry_pi
+[2.082s] running install
+[2.092s] running install_lib
+[2.127s] copying /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/build/TH_raspberry_pi/build/lib/TH_raspberry_pi/pico_serial_node.py -> /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/install/TH_raspberry_pi/lib/python3.12/site-packages/TH_raspberry_pi
+[2.128s] byte-compiling /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/install/TH_raspberry_pi/lib/python3.12/site-packages/TH_raspberry_pi/pico_serial_node.py to pico_serial_node.cpython-312.pyc
+[2.129s] running install_data
+[2.130s] running install_egg_info
+[2.168s] removing '/home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/install/TH_raspberry_pi/lib/python3.12/site-packages/TH_raspberry_pi-0.0.0-py3.12.egg-info' (and everything under it)
+[2.169s] Copying ../../build/TH_raspberry_pi/TH_raspberry_pi.egg-info to /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/install/TH_raspberry_pi/lib/python3.12/site-packages/TH_raspberry_pi-0.0.0-py3.12.egg-info
+[2.170s] running install_scripts
+[2.402s] Installing pico_serial_node script to /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/install/TH_raspberry_pi/lib/TH_raspberry_pi
+[2.403s] writing list of installed files to '/home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/build/TH_raspberry_pi/install.log'
+[2.458s] Invoked command in '/home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/src/TH_raspberry_pi' returned '0': DEBUGINFOD_URLS=https://debuginfod.ubuntu.com PYTHONPATH=/home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/build/TH_raspberry_pi/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/install/TH_raspberry_pi/lib/python3.12/site-packages:${PYTHONPATH} /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py egg_info --egg-base ../../build/TH_raspberry_pi build --build-base /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/build/TH_raspberry_pi/build install --record /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/build/TH_raspberry_pi/install.log --install-scripts $base/lib/TH_raspberry_pi --single-version-externally-managed install_data

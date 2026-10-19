@@ -1,0 +1,38 @@
+[1.206s] Invoking command in '/home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/src/TH_raspberry_pi': DEBUGINFOD_URLS=https://debuginfod.ubuntu.com PYTHONPATH=/home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/build/TH_raspberry_pi/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/install/TH_raspberry_pi/lib/python3.12/site-packages: /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py egg_info --egg-base ../../build/TH_raspberry_pi build --build-base /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/build/TH_raspberry_pi/build install --record /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/build/TH_raspberry_pi/install.log --install-scripts $base/lib/TH_raspberry_pi --single-version-externally-managed install_data
+[1.540s] running egg_info
+[1.540s] creating ../../build/TH_raspberry_pi/TH_raspberry_pi.egg-info
+[1.560s] writing ../../build/TH_raspberry_pi/TH_raspberry_pi.egg-info/PKG-INFO
+[1.560s] writing dependency_links to ../../build/TH_raspberry_pi/TH_raspberry_pi.egg-info/dependency_links.txt
+[1.560s] writing entry points to ../../build/TH_raspberry_pi/TH_raspberry_pi.egg-info/entry_points.txt
+[1.561s] writing requirements to ../../build/TH_raspberry_pi/TH_raspberry_pi.egg-info/requires.txt
+[1.561s] writing top-level names to ../../build/TH_raspberry_pi/TH_raspberry_pi.egg-info/top_level.txt
+[1.561s] writing manifest file '../../build/TH_raspberry_pi/TH_raspberry_pi.egg-info/SOURCES.txt'
+[1.601s] reading manifest file '../../build/TH_raspberry_pi/TH_raspberry_pi.egg-info/SOURCES.txt'
+[1.601s] adding license file 'LICENSE'
+[1.602s] writing manifest file '../../build/TH_raspberry_pi/TH_raspberry_pi.egg-info/SOURCES.txt'
+[1.602s] running build
+[1.603s] running build_py
+[1.603s] creating /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/build/TH_raspberry_pi/build
+[1.603s] creating /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/build/TH_raspberry_pi/build/lib
+[1.603s] creating /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/build/TH_raspberry_pi/build/lib/TH_raspberry_pi
+[1.603s] copying TH_raspberry_pi/__init__.py -> /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/build/TH_raspberry_pi/build/lib/TH_raspberry_pi
+[1.604s] copying TH_raspberry_pi/pico_serial_node.py -> /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/build/TH_raspberry_pi/build/lib/TH_raspberry_pi
+[1.604s] running install
+[1.614s] running install_lib
+[1.634s] creating /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/install/TH_raspberry_pi/lib/python3.12/site-packages/TH_raspberry_pi
+[1.634s] copying /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/build/TH_raspberry_pi/build/lib/TH_raspberry_pi/__init__.py -> /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/install/TH_raspberry_pi/lib/python3.12/site-packages/TH_raspberry_pi
+[1.634s] copying /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/build/TH_raspberry_pi/build/lib/TH_raspberry_pi/pico_serial_node.py -> /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/install/TH_raspberry_pi/lib/python3.12/site-packages/TH_raspberry_pi
+[1.635s] byte-compiling /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/install/TH_raspberry_pi/lib/python3.12/site-packages/TH_raspberry_pi/__init__.py to __init__.cpython-312.pyc
+[1.635s] byte-compiling /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/install/TH_raspberry_pi/lib/python3.12/site-packages/TH_raspberry_pi/pico_serial_node.py to pico_serial_node.cpython-312.pyc
+[1.637s] running install_data
+[1.637s] creating /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/install/TH_raspberry_pi/share/ament_index
+[1.637s] creating /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/install/TH_raspberry_pi/share/ament_index/resource_index
+[1.637s] creating /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/install/TH_raspberry_pi/share/ament_index/resource_index/packages
+[1.637s] copying resource/TH_raspberry_pi -> /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/install/TH_raspberry_pi/share/ament_index/resource_index/packages
+[1.638s] copying package.xml -> /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/install/TH_raspberry_pi/share/TH_raspberry_pi
+[1.638s] running install_egg_info
+[1.659s] Copying ../../build/TH_raspberry_pi/TH_raspberry_pi.egg-info to /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/install/TH_raspberry_pi/lib/python3.12/site-packages/TH_raspberry_pi-0.0.0-py3.12.egg-info
+[1.661s] running install_scripts
+[1.816s] Installing pico_serial_node script to /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/install/TH_raspberry_pi/lib/TH_raspberry_pi
+[1.816s] writing list of installed files to '/home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/build/TH_raspberry_pi/install.log'
+[1.867s] Invoked command in '/home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/src/TH_raspberry_pi' returned '0': DEBUGINFOD_URLS=https://debuginfod.ubuntu.com PYTHONPATH=/home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/build/TH_raspberry_pi/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/install/TH_raspberry_pi/lib/python3.12/site-packages: /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py egg_info --egg-base ../../build/TH_raspberry_pi build --build-base /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/build/TH_raspberry_pi/build install --record /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/build/TH_raspberry_pi/install.log --install-scripts $base/lib/TH_raspberry_pi --single-version-externally-managed install_data

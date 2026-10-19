@@ -23,7 +23,7 @@ setup(
         ],
     },
     entry_points={
-        'console_scripts': [
+        'console_scripts': ['pico_serial_node = TH_raspberry_pi.pico_serial_node:main',
         ],
     },
 )
