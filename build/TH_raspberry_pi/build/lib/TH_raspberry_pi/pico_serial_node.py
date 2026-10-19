@@ -1,7 +1,13 @@
 
 import rclpy 
 from rclpy.node import Node
+from rclpy.qos import qos_profile_sensor_data
+
+from std_msgs.msg import Int32MultiArray
+
 import serial
+
+
 
 class PicoSerialNode(Node):
 
@@ -13,6 +19,10 @@ class PicoSerialNode(Node):
 
         self.serial_port = "/dev/ttyACM0"
         self.baud_rate = 115200
+
+        #ROS2 Publisher
+
+        self.publisher = self.create_publisher(Int32MultiArray, "/tactile/raw", qos_profile_sensor_data)
 
         #Open Pico
 
@@ -37,10 +47,17 @@ class PicoSerialNode(Node):
 
             raise
 
+        #Receive Buffer
 
-        # Counter 
+        self.receive_buffer = ""
+
+        # Counter (Terminal)
 
         self.packet_counter = 0
+
+        #Store previous sequence number
+
+        self.previous_sequence = None
 
         #Timer, dette tjekker USB buffer hvert 1 ms
 
@@ -51,20 +68,34 @@ class PicoSerialNode(Node):
 
     def read_serial(self):
 
-        while self.serial.in_waiting > 0:
+        bytes_waiting = self.serial.in_waiting
 
-            try:
+        if bytes_waiting <= 0:
+            return
 
-                line = (self.serial.readline().decode("utf-8").strip())
+        try: 
 
-            except UnicodeDecodeError:
+            new_data = self.serial.read(bytes_waiting).decode("utf-8", errors = "ignore")
 
-                return
+        except serial.SerialException as error:
 
-            if not line:
-                continue
+            self.get_logger().error(f"Serial read error: {error}")
 
-            self.parse_packet(line)
+            return
+
+        #Add incoming data to our buffer
+        self.receive_buffer += new_data
+
+        #Process every line
+
+        while "\n" in self.receive_buffer:
+
+            line, self.receive_buffer = (self.receive_buffer.split("\n",1))
+
+            line = line.strip()
+
+            if line:
+                self.parse_packet(line)
 
     def parse_packet(self, line):
 
@@ -85,15 +116,41 @@ class PicoSerialNode(Node):
         except ValueError:
             return
 
-        self.packet_counter += 1
+        # Check seqence number
 
-        #Temporary test output
+        if self.previous_sequence is not None:
+
+            expected_sequence = (self.previous_sequence + 1)
+
+            if sequence_number != expected_sequence:
+
+                self.get_logger().warning(
+                    f"Packet Sequence Jump: "
+                    f"Expected {expected_sequence}"
+                    f"Received {sequence_number}"
+                ) 
+        self.previous_sequence = sequence_number
+
+        #Create ROS2 Message
+
+        message = Int32MultiArray()
+
+        message.data = sensor_values
+
+        #Publish
+
+        self.publisher.publish(message)
+
+        #Terminal Status
+
+        self.packet_counter += 1
 
         if self.packet_counter >= 250:
 
             self.get_logger().info(
                 f"Sequence: {sequence_number} | "
-                f"ADC values: {sensor_values}"
+                f"Publsihed: {sensor_values}"
+
             )
 
             self.packet_counter = 0
@@ -103,9 +160,11 @@ class PicoSerialNode(Node):
 
     def destroy_node(self):
 
-        if self.serial.is_open:
+        if hasattr(self, "serial"):
 
-            self.serial.close()
+            if self.serial.is_open:
+
+                self.serial.close()
 
         super().destroy_node()
 
@@ -130,7 +189,8 @@ def main(args=None):
 
         node.destroy_node()
 
-        rclpy.shutdown()
+        if rclpy.ok():
+            rclpy.shutdown()
 
 
 if __name__ == "__main__":

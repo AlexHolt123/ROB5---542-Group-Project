@@ -75,7 +75,7 @@ class PicoSerialNode(Node):
 
         try: 
 
-            new_data = self.serial.read(bytes_waiting).decode("uft-8", error = "ignore")
+            new_data = self.serial.read(bytes_waiting).decode("utf-8", errors = "ignore")
 
         except serial.SerialException as error:
 
