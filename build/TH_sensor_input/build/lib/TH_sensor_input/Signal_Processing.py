@@ -1,6 +1,6 @@
 import math
 
-from Sensor_Config import SENSORS
+from TH_sensor_input.Sensor_Config import SENSORS
 
 
 class SignalProcessing:

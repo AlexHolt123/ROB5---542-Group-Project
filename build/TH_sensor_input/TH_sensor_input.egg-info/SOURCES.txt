@@ -1,4 +1,3 @@
-LICENSE
 package.xml
 setup.cfg
 setup.py
@@ -18,7 +17,11 @@ TH_sensor_input/Signal_Simulator.py
 TH_sensor_input/Tactile_Processing_Node.py
 TH_sensor_input/__init__.py
 TH_sensor_input/main.py
+TH_sensor_input.egg-info/PKG-INFO
+TH_sensor_input.egg-info/SOURCES.txt
+TH_sensor_input.egg-info/dependency_links.txt
+TH_sensor_input.egg-info/entry_points.txt
+TH_sensor_input.egg-info/requires.txt
+TH_sensor_input.egg-info/top_level.txt
+TH_sensor_input.egg-info/zip-safe
 resource/TH_sensor_input
-test/test_copyright.py
-test/test_flake8.py
-test/test_pep257.py

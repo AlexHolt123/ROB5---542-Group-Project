@@ -1,0 +1,17 @@
+running develop
+running egg_info
+writing TH_sensor_input.egg-info/PKG-INFO
+writing dependency_links to TH_sensor_input.egg-info/dependency_links.txt
+writing entry points to TH_sensor_input.egg-info/entry_points.txt
+writing requirements to TH_sensor_input.egg-info/requires.txt
+writing top-level names to TH_sensor_input.egg-info/top_level.txt
+reading manifest file 'TH_sensor_input.egg-info/SOURCES.txt'
+writing manifest file 'TH_sensor_input.egg-info/SOURCES.txt'
+running build_ext
+Creating /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/install/TH_sensor_input/lib/python3.12/site-packages/TH-sensor-input.egg-link (link to .)
+Installing tactile_processing_node script to /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/install/TH_sensor_input/lib/TH_sensor_input
+
+Installed /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/build/TH_sensor_input
+running symlink_data
+symbolically linking /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/build/TH_sensor_input/resource/TH_sensor_input -> /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/install/TH_sensor_input/share/ament_index/resource_index/packages
+symbolically linking /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/build/TH_sensor_input/package.xml -> /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/install/TH_sensor_input/share/TH_sensor_input

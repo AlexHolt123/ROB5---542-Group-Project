@@ -4,3 +4,6 @@ source;share/TH_sensor_input/hook/pythonpath.sh
 source;share/TH_sensor_input/hook/ament_prefix_path.ps1
 source;share/TH_sensor_input/hook/ament_prefix_path.dsv
 source;share/TH_sensor_input/hook/ament_prefix_path.sh
+source;../../build/TH_sensor_input/share/TH_sensor_input/hook/pythonpath_develop.ps1
+source;../../build/TH_sensor_input/share/TH_sensor_input/hook/pythonpath_develop.dsv
+source;../../build/TH_sensor_input/share/TH_sensor_input/hook/pythonpath_develop.sh

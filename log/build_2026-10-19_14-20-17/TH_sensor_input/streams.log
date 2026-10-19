@@ -1,0 +1,33 @@
+[0.787s] Invoking command in '/home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/src/TH_sensor_input': DEBUGINFOD_URLS=https://debuginfod.ubuntu.com PYTHONPATH=/home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/build/TH_sensor_input/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/install/TH_sensor_input/lib/python3.12/site-packages:${PYTHONPATH} /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py egg_info --egg-base ../../build/TH_sensor_input build --build-base /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/build/TH_sensor_input/build install --record /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/build/TH_sensor_input/install.log --install-scripts $base/lib/TH_sensor_input --single-version-externally-managed install_data
+[1.021s] running egg_info
+[1.038s] writing ../../build/TH_sensor_input/TH_sensor_input.egg-info/PKG-INFO
+[1.038s] writing dependency_links to ../../build/TH_sensor_input/TH_sensor_input.egg-info/dependency_links.txt
+[1.038s] writing entry points to ../../build/TH_sensor_input/TH_sensor_input.egg-info/entry_points.txt
+[1.039s] writing requirements to ../../build/TH_sensor_input/TH_sensor_input.egg-info/requires.txt
+[1.039s] writing top-level names to ../../build/TH_sensor_input/TH_sensor_input.egg-info/top_level.txt
+[1.077s] reading manifest file '../../build/TH_sensor_input/TH_sensor_input.egg-info/SOURCES.txt'
+[1.077s] adding license file 'LICENSE'
+[1.078s] writing manifest file '../../build/TH_sensor_input/TH_sensor_input.egg-info/SOURCES.txt'
+[1.079s] running build
+[1.079s] running build_py
+[1.079s] copying TH_sensor_input/Signal_Processing.py -> /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/build/TH_sensor_input/build/lib/TH_sensor_input
+[1.080s] running install
+[1.096s] running install_lib
+[1.133s] copying /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/build/TH_sensor_input/build/lib/TH_sensor_input/Signal_Processing.py -> /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/install/TH_sensor_input/lib/python3.12/site-packages/TH_sensor_input
+[1.133s] byte-compiling /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/install/TH_sensor_input/lib/python3.12/site-packages/TH_sensor_input/Data_Logging.py to Data_Logging.cpython-312.pyc
+[1.135s] byte-compiling /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/install/TH_sensor_input/lib/python3.12/site-packages/TH_sensor_input/Signal_Plotting.py to Signal_Plotting.cpython-312.pyc
+[1.137s] byte-compiling /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/install/TH_sensor_input/lib/python3.12/site-packages/TH_sensor_input/Sensor_Config.py to Sensor_Config.cpython-312.pyc
+[1.138s] byte-compiling /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/install/TH_sensor_input/lib/python3.12/site-packages/TH_sensor_input/__init__.py to __init__.cpython-312.pyc
+[1.138s] byte-compiling /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/install/TH_sensor_input/lib/python3.12/site-packages/TH_sensor_input/Signal_Simulator.py to Signal_Simulator.cpython-312.pyc
+[1.139s] byte-compiling /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/install/TH_sensor_input/lib/python3.12/site-packages/TH_sensor_input/Signal_Processing.py to Signal_Processing.cpython-312.pyc
+[1.140s] byte-compiling /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/install/TH_sensor_input/lib/python3.12/site-packages/TH_sensor_input/main.py to main.cpython-312.pyc
+[1.142s] byte-compiling /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/install/TH_sensor_input/lib/python3.12/site-packages/TH_sensor_input/Tactile_Processing_Node.py to Tactile_Processing_Node.cpython-312.pyc
+[1.143s] byte-compiling /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/install/TH_sensor_input/lib/python3.12/site-packages/TH_sensor_input/Signal_Reading.py to Signal_Reading.cpython-312.pyc
+[1.144s] running install_data
+[1.144s] running install_egg_info
+[1.182s] removing '/home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/install/TH_sensor_input/lib/python3.12/site-packages/TH_sensor_input-0.0.0-py3.12.egg-info' (and everything under it)
+[1.183s] Copying ../../build/TH_sensor_input/TH_sensor_input.egg-info to /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/install/TH_sensor_input/lib/python3.12/site-packages/TH_sensor_input-0.0.0-py3.12.egg-info
+[1.184s] running install_scripts
+[1.365s] Installing tactile_processing_node script to /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/install/TH_sensor_input/lib/TH_sensor_input
+[1.366s] writing list of installed files to '/home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/build/TH_sensor_input/install.log'
+[1.405s] Invoked command in '/home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/src/TH_sensor_input' returned '0': DEBUGINFOD_URLS=https://debuginfod.ubuntu.com PYTHONPATH=/home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/build/TH_sensor_input/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/install/TH_sensor_input/lib/python3.12/site-packages:${PYTHONPATH} /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py egg_info --egg-base ../../build/TH_sensor_input build --build-base /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/build/TH_sensor_input/build install --record /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/build/TH_sensor_input/install.log --install-scripts $base/lib/TH_sensor_input --single-version-externally-managed install_data

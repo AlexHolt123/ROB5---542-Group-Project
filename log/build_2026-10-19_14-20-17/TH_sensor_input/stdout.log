@@ -1,0 +1,31 @@
+running egg_info
+writing ../../build/TH_sensor_input/TH_sensor_input.egg-info/PKG-INFO
+writing dependency_links to ../../build/TH_sensor_input/TH_sensor_input.egg-info/dependency_links.txt
+writing entry points to ../../build/TH_sensor_input/TH_sensor_input.egg-info/entry_points.txt
+writing requirements to ../../build/TH_sensor_input/TH_sensor_input.egg-info/requires.txt
+writing top-level names to ../../build/TH_sensor_input/TH_sensor_input.egg-info/top_level.txt
+reading manifest file '../../build/TH_sensor_input/TH_sensor_input.egg-info/SOURCES.txt'
+adding license file 'LICENSE'
+writing manifest file '../../build/TH_sensor_input/TH_sensor_input.egg-info/SOURCES.txt'
+running build
+running build_py
+copying TH_sensor_input/Signal_Processing.py -> /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/build/TH_sensor_input/build/lib/TH_sensor_input
+running install
+running install_lib
+copying /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/build/TH_sensor_input/build/lib/TH_sensor_input/Signal_Processing.py -> /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/install/TH_sensor_input/lib/python3.12/site-packages/TH_sensor_input
+byte-compiling /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/install/TH_sensor_input/lib/python3.12/site-packages/TH_sensor_input/Data_Logging.py to Data_Logging.cpython-312.pyc
+byte-compiling /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/install/TH_sensor_input/lib/python3.12/site-packages/TH_sensor_input/Signal_Plotting.py to Signal_Plotting.cpython-312.pyc
+byte-compiling /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/install/TH_sensor_input/lib/python3.12/site-packages/TH_sensor_input/Sensor_Config.py to Sensor_Config.cpython-312.pyc
+byte-compiling /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/install/TH_sensor_input/lib/python3.12/site-packages/TH_sensor_input/__init__.py to __init__.cpython-312.pyc
+byte-compiling /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/install/TH_sensor_input/lib/python3.12/site-packages/TH_sensor_input/Signal_Simulator.py to Signal_Simulator.cpython-312.pyc
+byte-compiling /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/install/TH_sensor_input/lib/python3.12/site-packages/TH_sensor_input/Signal_Processing.py to Signal_Processing.cpython-312.pyc
+byte-compiling /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/install/TH_sensor_input/lib/python3.12/site-packages/TH_sensor_input/main.py to main.cpython-312.pyc
+byte-compiling /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/install/TH_sensor_input/lib/python3.12/site-packages/TH_sensor_input/Tactile_Processing_Node.py to Tactile_Processing_Node.cpython-312.pyc
+byte-compiling /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/install/TH_sensor_input/lib/python3.12/site-packages/TH_sensor_input/Signal_Reading.py to Signal_Reading.cpython-312.pyc
+running install_data
+running install_egg_info
+removing '/home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/install/TH_sensor_input/lib/python3.12/site-packages/TH_sensor_input-0.0.0-py3.12.egg-info' (and everything under it)
+Copying ../../build/TH_sensor_input/TH_sensor_input.egg-info to /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/install/TH_sensor_input/lib/python3.12/site-packages/TH_sensor_input-0.0.0-py3.12.egg-info
+running install_scripts
+Installing tactile_processing_node script to /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/install/TH_sensor_input/lib/TH_sensor_input
+writing list of installed files to '/home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/build/TH_sensor_input/install.log'
