@@ -1,0 +1,17 @@
+[1.145s] Invoking command in '/home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/build/TH_sensor_input': DEBUGINFOD_URLS=https://debuginfod.ubuntu.com PYTHONPATH=/home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/build/TH_sensor_input/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/install/TH_sensor_input/lib/python3.12/site-packages:${PYTHONPATH} /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py develop --editable --build-directory /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/build/TH_sensor_input/build --no-deps symlink_data
+[1.469s] running develop
+[1.655s] running egg_info
+[1.674s] writing TH_sensor_input.egg-info/PKG-INFO
+[1.674s] writing dependency_links to TH_sensor_input.egg-info/dependency_links.txt
+[1.674s] writing entry points to TH_sensor_input.egg-info/entry_points.txt
+[1.674s] writing requirements to TH_sensor_input.egg-info/requires.txt
+[1.674s] writing top-level names to TH_sensor_input.egg-info/top_level.txt
+[1.711s] reading manifest file 'TH_sensor_input.egg-info/SOURCES.txt'
+[1.711s] writing manifest file 'TH_sensor_input.egg-info/SOURCES.txt'
+[1.731s] running build_ext
+[1.731s] Creating /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/install/TH_sensor_input/lib/python3.12/site-packages/TH-sensor-input.egg-link (link to .)
+[1.732s] Installing tactile_processing_node script to /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/install/TH_sensor_input/lib/TH_sensor_input
+[1.732s] 
+[1.732s] Installed /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/build/TH_sensor_input
+[1.732s] running symlink_data
+[1.801s] Invoked command in '/home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/build/TH_sensor_input' returned '0': DEBUGINFOD_URLS=https://debuginfod.ubuntu.com PYTHONPATH=/home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/build/TH_sensor_input/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/install/TH_sensor_input/lib/python3.12/site-packages:${PYTHONPATH} /usr/bin/python3 -W ignore:setup.py install is deprecated -W ignore:easy_install command is deprecated setup.py develop --editable --build-directory /home/alexanderholt/Desktop/TactileHand/ROB5---542-Group-Project/ROB5-feature/TH_sensor_input/build/TH_sensor_input/build --no-deps symlink_data

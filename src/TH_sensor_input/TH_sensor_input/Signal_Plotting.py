@@ -1,7 +1,7 @@
 
 from collections import deque 
 import matplotlib.pyplot as plt
-from Sensor_Config import SENSORS
+from TH_sensor_input.Sensor_Config import SENSORS
 
 
 class SignalPlotter:

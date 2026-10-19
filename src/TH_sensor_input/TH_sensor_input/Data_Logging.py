@@ -4,7 +4,7 @@ import csv
 from datetime import datetime
 from pathlib import Path
 
-from Sensor_Config import SENSORS
+from TH_sensor_input.Sensor_Config import SENSORS
 
 
 
