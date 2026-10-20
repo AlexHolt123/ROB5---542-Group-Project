@@ -6,6 +6,7 @@ from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 
 from std_msgs.msg import Int32MultiArray
+from std_msgs.msg import Float32MultiArray
 
 from TH_sensor_input.Sensor_Config import SENSORS
 from TH_sensor_input.Signal_Processing import SignalProcessing
@@ -66,6 +67,47 @@ class TactileProcessingNode(Node):
             self.sensor_callback,
             qos_profile_sensor_data
         )
+
+
+        # ========================================
+        # ROS2 PUBLISHERS
+        # ========================================
+
+        self.slip_publisher = self.create_publisher(
+            Float32MultiArray,
+            "/tactile/slip_magnitude",
+            qos_profile_sensor_data
+        )
+
+        self.force_publisher = self.create_publisher(
+            Float32MultiArray,
+            "/tactile/force",
+            qos_profile_sensor_data
+        )
+
+
+        # ========================================
+        # SENSOR GROUPS
+        # ========================================
+
+        self.piezo_sensors = []
+        self.resistive_sensors = []
+
+        for sensor_id in sorted(SENSORS.keys()):
+
+            sensor = SENSORS[sensor_id]
+
+            if sensor["type"] == "piezoelectric":
+
+                self.piezo_sensors.append(
+                    sensor["name"]
+                )
+
+            elif sensor["type"] == "piezoresistive":
+
+                self.resistive_sensors.append(
+                    sensor["name"]
+                )
 
 
         # ========================================
@@ -147,6 +189,51 @@ class TactileProcessingNode(Node):
 
 
         # ========================================
+        # CREATE SLIP MESSAGE
+        # ========================================
+
+        slip_message = Float32MultiArray()
+
+        slip_message.data = [
+            float(
+                processed[sensor_name][
+                    "slip_magnitude"
+                ]
+            )
+            for sensor_name in self.piezo_sensors
+        ]
+
+
+        # ========================================
+        # CREATE FORCE MESSAGE
+        # ========================================
+
+        force_message = Float32MultiArray()
+
+        force_message.data = [
+            float(
+                processed[sensor_name][
+                    "force_signal"
+                ]
+            )
+            for sensor_name in self.resistive_sensors
+        ]
+
+
+        # ========================================
+        # PUBLISH PROCESSED DATA
+        # ========================================
+
+        self.slip_publisher.publish(
+            slip_message
+        )
+
+        self.force_publisher.publish(
+            force_message
+        )
+
+
+        # ========================================
         # CSV LOGGING
         # ========================================
 
@@ -172,9 +259,6 @@ class TactileProcessingNode(Node):
 
         self.sample_counter += 1
 
-        # Approximately twice per second
-        # when receiving 500 Hz.
-
         if self.sample_counter >= 250:
 
             print(
@@ -189,36 +273,23 @@ class TactileProcessingNode(Node):
                 "----------------------------------------"
             )
 
-            for sensor_id in sorted(
-                SENSORS.keys()
-            ):
+            for sensor_name in self.piezo_sensors:
 
-                sensor = SENSORS[
-                    sensor_id
-                ]
+                raw = (
+                    processed[sensor_name]["raw"]
+                )
 
-                if (
-                    sensor["type"]
-                    == "piezoelectric"
-                ):
+                slip = (
+                    processed[sensor_name][
+                        "slip_magnitude"
+                    ]
+                )
 
-                    name = sensor["name"]
-
-                    raw = (
-                        processed[name]["raw"]
-                    )
-
-                    slip = (
-                        processed[name][
-                            "slip_magnitude"
-                        ]
-                    )
-
-                    print(
-                        f"{name:<18}"
-                        f"Raw: {raw:<6}"
-                        f"Slip: {slip:>8.2f}"
-                    )
+                print(
+                    f"{sensor_name:<18}"
+                    f"Raw: {raw:<6}"
+                    f"Slip: {slip:>8.2f}"
+                )
 
 
             print(
@@ -229,29 +300,23 @@ class TactileProcessingNode(Node):
                 "----------------------------------------"
             )
 
-            for sensor_id in sorted(
-                SENSORS.keys()
-            ):
+            for sensor_name in self.resistive_sensors:
 
-                sensor = SENSORS[
-                    sensor_id
-                ]
+                raw = (
+                    processed[sensor_name]["raw"]
+                )
 
-                if (
-                    sensor["type"]
-                    == "piezoresistive"
-                ):
+                force = (
+                    processed[sensor_name][
+                        "force_signal"
+                    ]
+                )
 
-                    name = sensor["name"]
-
-                    raw = (
-                        processed[name]["raw"]
-                    )
-
-                    print(
-                        f"{name:<18}"
-                        f"Raw: {raw}"
-                    )
+                print(
+                    f"{sensor_name:<18}"
+                    f"Raw: {raw:<6}"
+                    f"Force: {force:>8.2f}"
+                )
 
 
             self.sample_counter = 0
