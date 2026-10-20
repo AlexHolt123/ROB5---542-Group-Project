@@ -17,50 +17,81 @@ class GraspControlNode(Node):
 
 
         # ========================================
-        # SETTINGS
+        # CONTACT DETECTION
         # ========================================
 
-        # Raw FSR signal threshold.
-        #
         # Current simulation:
-        # no contact ≈ 300
-        # contact    ≈ 1300
+        #
+        # No contact ≈ 300
+        # Contact    ≈ 1300
 
         self.contact_threshold = 600.0
 
 
-        # Slip hysteresis thresholds
+        # ========================================
+        # SLIP DETECTION
+        # ========================================
+
+        # Hysteresis:
+        #
+        # Slip starts above 30
+        # Slip ends below 15
 
         self.slip_on_threshold = 30.0
         self.slip_off_threshold = 15.0
 
 
         # ========================================
-        # GRIP CONTROL
+        # GRIP SETTINGS
         # ========================================
 
-        # Normalized command:
+        # Normalized grip command:
         #
-        # 0.0 = minimum command
-        # 1.0 = maximum command
+        # 0.0 = minimum
+        # 1.0 = maximum
 
         self.initial_grip = 0.30
-        self.grip_increment = 0.05
+
         self.max_grip = 1.00
 
 
-        # Don't increase grip every 20 ms.
-        #
-        # At most one increase every 0.2 seconds.
+        # Amount added whenever slip requires
+        # additional grip.
+
+        self.grip_increment = 0.05
+
+
+        # Amount removed when the grasp has
+        # become stable again.
+
+        self.grip_decrement = 0.01
+
+
+        # ========================================
+        # TIMING SETTINGS
+        # ========================================
+
+        # Grip can increase once every 0.2 s.
 
         self.increase_cooldown = 0.20
+
+
+        # After slip stops, wait before reducing
+        # the grip again.
+
+        self.release_delay = 0.50
+
+
+        # Grip can decrease once every 0.2 s.
+
+        self.decrease_cooldown = 0.20
 
 
         # ========================================
         # SENSOR ORDER
         # ========================================
 
-        # Same ordering as processed tactile topics:
+        # Processed tactile topics use:
         #
         # 0 Palm
         # 1 Thumb
@@ -80,11 +111,25 @@ class GraspControlNode(Node):
 
 
         # ========================================
-        # LATEST SENSOR DATA
+        # LATEST SENSOR VALUES
         # ========================================
 
         self.latest_force = None
         self.latest_slip = None
+
+
+        # ========================================
+        # CONTACT STATE
+        # ========================================
+
+        self.contact_detected = [
+            False,
+            False,
+            False,
+            False,
+            False,
+            False
+        ]
 
 
         # ========================================
@@ -105,10 +150,9 @@ class GraspControlNode(Node):
         # GRIP COMMAND
         # ========================================
 
-        # Palm has no actuator command in this
-        # simple controller, so index 0 = 0.
+        # Palm currently has no actuator.
         #
-        # Fingers start at initial_grip.
+        # Five fingers start at initial grip.
 
         self.grip_command = [
             0.0,
@@ -121,10 +165,30 @@ class GraspControlNode(Node):
 
 
         # ========================================
-        # COOLDOWN MEMORY
+        # TIMING MEMORY
         # ========================================
 
         self.last_increase_time = [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+        ]
+
+
+        self.last_decrease_time = [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+        ]
+
+
+        self.last_slip_time = [
             0.0,
             0.0,
             0.0,
@@ -146,6 +210,7 @@ class GraspControlNode(Node):
                 qos_profile_sensor_data
             )
         )
+
 
         self.slip_subscription = (
             self.create_subscription(
@@ -183,8 +248,9 @@ class GraspControlNode(Node):
         # CONTROL LOOP
         # ========================================
 
-        # Sensor input = 500 Hz
-        # Controller = 50 Hz
+        # Tactile sensors = 500 Hz
+        #
+        # Grasp controller = 50 Hz
 
         self.control_timer = (
             self.create_timer(
@@ -214,6 +280,7 @@ class GraspControlNode(Node):
 
             return
 
+
         self.latest_force = list(
             msg.data
         )
@@ -234,6 +301,7 @@ class GraspControlNode(Node):
 
             return
 
+
         self.latest_slip = list(
             msg.data
         )
@@ -245,8 +313,8 @@ class GraspControlNode(Node):
 
     def control_loop(self):
 
-        # Wait until both sensor types
-        # have produced data.
+        # Wait until both topics have produced
+        # their first message.
 
         if self.latest_force is None:
             return
@@ -264,7 +332,7 @@ class GraspControlNode(Node):
 
 
         # ========================================
-        # CHECK ALL SIX SENSOR REGIONS
+        # PROCESS ALL SIX SENSOR REGIONS
         # ========================================
 
         for i in range(6):
@@ -273,9 +341,9 @@ class GraspControlNode(Node):
             slip = self.latest_slip[i]
 
 
-            # ------------------------------------
+            # ====================================
             # CONTACT DETECTION
-            # ------------------------------------
+            # ====================================
 
             contact = (
                 force
@@ -283,16 +351,94 @@ class GraspControlNode(Node):
             )
 
 
-            # ------------------------------------
-            # SLIP DETECTION WITH HYSTERESIS
-            # ------------------------------------
+            # Detect beginning of contact
+
+            if (
+                contact
+                and not self.contact_detected[i]
+            ):
+
+                self.contact_detected[i] = True
+
+                # Start release timer from the
+                # beginning of contact.
+
+                self.last_slip_time[i] = (
+                    current_time
+                )
+
+                self.get_logger().info(
+                    f"Contact detected: "
+                    f"{self.sensor_names[i]} | "
+                    f"Force: {force:.1f}"
+                )
+
+
+            # ====================================
+            # NO CONTACT
+            # ====================================
 
             if not contact:
+
+                # Only print when contact is
+                # actually lost.
+
+                if self.contact_detected[i]:
+
+                    self.get_logger().info(
+                        f"Contact lost: "
+                        f"{self.sensor_names[i]}"
+                    )
+
+
+                self.contact_detected[i] = False
 
                 self.slip_detected[i] = False
 
 
-            elif not self.slip_detected[i]:
+                # --------------------------------
+                # RESET GRIP
+                # --------------------------------
+
+                # Palm has no actuator.
+
+                if i > 0:
+
+                    if (
+                        self.grip_command[i]
+                        != self.initial_grip
+                    ):
+
+                        self.get_logger().info(
+                            f"Resetting "
+                            f"{self.sensor_names[i]} "
+                            f"grip: "
+                            f"{self.grip_command[i]:.2f} "
+                            f"-> "
+                            f"{self.initial_grip:.2f}"
+                        )
+
+
+                    self.grip_command[i] = (
+                        self.initial_grip
+                    )
+
+
+                # Nothing else to do for this
+                # sensor if there is no contact.
+
+                continue
+
+
+            # ====================================
+            # SLIP DETECTION
+            # ====================================
+
+            # ------------------------------------
+            # SLIP START
+            # ------------------------------------
+
+            if not self.slip_detected[i]:
 
                 if (
                     slip
@@ -300,6 +446,10 @@ class GraspControlNode(Node):
                 ):
 
                     self.slip_detected[i] = True
+
+                    self.last_slip_time[i] = (
+                        current_time
+                    )
 
                     self.get_logger().warning(
                         f"Slip detected: "
@@ -309,7 +459,23 @@ class GraspControlNode(Node):
                     )
 
 
+            # ------------------------------------
+            # SLIP CURRENTLY ACTIVE
+            # ------------------------------------
+
             else:
+
+                # Keep updating this while slip
+                # remains active.
+
+                self.last_slip_time[i] = (
+                    current_time
+                )
+
+
+                # --------------------------------
+                # SLIP STOP
+                # --------------------------------
 
                 if (
                     slip
@@ -318,18 +484,25 @@ class GraspControlNode(Node):
 
                     self.slip_detected[i] = False
 
+                    self.last_slip_time[i] = (
+                        current_time
+                    )
+
                     self.get_logger().info(
                         f"Slip stopped: "
-                        f"{self.sensor_names[i]}"
+                        f"{self.sensor_names[i]} | "
+                        f"Slip: {slip:.1f}"
                     )
 
 
-            # ------------------------------------
-            # INCREASE GRIP
-            # ------------------------------------
+            # ====================================
+            # INCREASE GRIP DURING SLIP
+            # ====================================
 
-            # Palm is index 0 and currently does
-            # not correspond to an actuator.
+            # Palm = index 0.
+            #
+            # We currently don't command an
+            # actuator for the palm.
 
             if (
                 i > 0
@@ -379,6 +552,68 @@ class GraspControlNode(Node):
                         )
 
 
+            # ====================================
+            # REDUCE GRIP AFTER SLIP
+            # ====================================
+
+            elif (
+                i > 0
+                and contact
+                and not self.slip_detected[i]
+            ):
+
+                time_since_slip = (
+                    current_time
+                    - self.last_slip_time[i]
+                )
+
+
+                time_since_decrease = (
+                    current_time
+                    - self.last_decrease_time[i]
+                )
+
+
+                if (
+                    time_since_slip
+                    >= self.release_delay
+                    and
+                    time_since_decrease
+                    >= self.decrease_cooldown
+                ):
+
+                    previous_grip = (
+                        self.grip_command[i]
+                    )
+
+
+                    self.grip_command[i] = max(
+                        self.initial_grip,
+                        self.grip_command[i]
+                        - self.grip_decrement
+                    )
+
+
+                    self.last_decrease_time[i] = (
+                        current_time
+                    )
+
+
+                    if (
+                        self.grip_command[i]
+                        < previous_grip
+                    ):
+
+                        self.get_logger().info(
+                            f"Reducing "
+                            f"{self.sensor_names[i]} "
+                            f"grip: "
+                            f"{previous_grip:.2f} "
+                            f"-> "
+                            f"{self.grip_command[i]:.2f}"
+                        )
+
+
         # ========================================
         # PUBLISH GRIP COMMAND
         # ========================================
@@ -389,6 +624,7 @@ class GraspControlNode(Node):
             float(value)
             for value in self.grip_command
         ]
+
 
         self.grip_publisher.publish(
             grip_message
@@ -406,6 +642,7 @@ class GraspControlNode(Node):
             for detected
             in self.slip_detected
         ]
+
 
         self.slip_detected_publisher.publish(
             slip_message
