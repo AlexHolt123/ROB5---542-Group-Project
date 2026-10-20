@@ -11,6 +11,10 @@ from machine import Pin, SPI
 SAMPLE_RATE_HZ = 500
 SAMPLE_PERIOD_US = int(1_000_000 / SAMPLE_RATE_HZ)
 
+# Current physical sensor channels
+PIEZO_CHANNEL = 2
+FSR_CHANNEL = 2
+
 
 # ============================================================
 # SPI SETUP
@@ -28,7 +32,7 @@ spi = SPI(
 
 
 # ============================================================
-# CHIP SELECT
+# CHIP SELECTS
 # ============================================================
 
 CS_FSR = Pin(
@@ -45,7 +49,7 @@ CS_PIEZO = Pin(
 
 
 # ============================================================
-# MCP3208 READ FUNCTION
+# MCP3208 READ
 # ============================================================
 
 def read_mcp3208(channel, chip_select):
@@ -71,62 +75,46 @@ def read_mcp3208(channel, chip_select):
 
     chip_select.value(1)
 
-    value = (
+    return (
         ((rx[1] & 0x0F) << 8)
         | rx[2]
     )
 
-    return value
-
 
 # ============================================================
-# READ CURRENT TWO-SENSOR HARDWARE
+# REAL HARDWARE SENSOR VALUES
 # ============================================================
 
 def get_hardware_sensor_values():
 
-    # --------------------------------------------------------
-    # Current test configuration
-    #
-    # Piezoelectric sensor:
-    # Piezo MCP3208 CH2
-    #
-    # FSR:
-    # FSR MCP3208 CH2
-    #
-    # All other channels are currently set to zero.
-    # --------------------------------------------------------
+    # Read the two sensors currently connected.
 
     piezo_index = read_mcp3208(
-        2,
+        PIEZO_CHANNEL,
         CS_PIEZO
     )
 
     fsr_index = read_mcp3208(
-        2,
+        FSR_CHANNEL,
         CS_FSR
     )
 
 
-    # --------------------------------------------------------
-    # 12-value sensor structure
+    # Keep the complete 12-sensor structure.
     #
-    # Piezo:
-    # 0 Palm
-    # 1 Thumb
-    # 2 Index
-    # 3 Middle
-    # 4 Ring
-    # 5 Pinky
+    # 0  ElecPalm
+    # 1  ElecThumb
+    # 2  ElecIndex
+    # 3  ElecMiddle
+    # 4  ElecRing
+    # 5  ElecPinky
     #
-    # FSR:
-    # 6  Palm
-    # 7  Thumb
-    # 8  Index
-    # 9  Middle
-    # 10 Ring
-    # 11 Pinky
-    # --------------------------------------------------------
+    # 6  ResisPalm
+    # 7  ResisThumb
+    # 8  ResisIndex
+    # 9  ResisMiddle
+    # 10 ResisRing
+    # 11 ResisPinky
 
     sensor_values = [
         0,
@@ -166,7 +154,7 @@ while True:
     ) >= 0:
 
         # ----------------------------------------------------
-        # REAL HARDWARE
+        # REAL SENSOR ACQUISITION
         # ----------------------------------------------------
 
         sensor_values = (
@@ -198,19 +186,17 @@ while True:
 
 
         # ----------------------------------------------------
-        # UPDATE SEQUENCE
+        # UPDATE SEQUENCE NUMBER
         # ----------------------------------------------------
 
         sequence_number += 1
 
 
         # ----------------------------------------------------
-        # NEXT 500 Hz SAMPLE
+        # NEXT SAMPLE
         # ----------------------------------------------------
 
-        next_sample_time = (
-            time.ticks_add(
-                next_sample_time,
-                SAMPLE_PERIOD_US
-            )
+        next_sample_time = time.ticks_add(
+            next_sample_time,
+            SAMPLE_PERIOD_US
         )
