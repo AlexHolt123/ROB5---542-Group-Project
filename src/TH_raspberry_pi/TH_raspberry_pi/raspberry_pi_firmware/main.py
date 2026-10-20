@@ -1,3 +1,4 @@
+# Samples the Raspberry Pi/Pico tactile inputs and emits numbered data packets.
 import sys
 import time
 import random
@@ -5,9 +6,9 @@ import random
 from machine import Pin, SPI
 
 
-# ================================================
+
 # SETTINGS
-# ================================================
+
 
 SAMPLE_RATE_HZ = 500
 
@@ -16,12 +17,12 @@ SAMPLE_PERIOD_US = int(
 )
 
 
-# ================================================
+
 # SPI CONFIGURATION
-# ================================================
+
 
 # Shared by both MCP3208 ADCs
-#
+
 # GP18 -> CLK
 # GP19 -> DIN / MOSI
 # GP16 <- DOUT / MISO
@@ -37,9 +38,9 @@ spi = SPI(
 )
 
 
-# ================================================
+
 # CHIP SELECT
-# ================================================
+
 
 # FSR / piezoresistive MCP3208
 CS_FSR = Pin(
@@ -56,9 +57,9 @@ CS_PIEZO = Pin(
 )
 
 
-# ================================================
+
 # HELPER
-# ================================================
+
 
 def clamp(value, minimum=0, maximum=4095):
 
@@ -71,9 +72,9 @@ def clamp(value, minimum=0, maximum=4095):
     return value
 
 
-# ================================================
+
 # MCP3208 READ
-# ================================================
+
 
 def read_mcp3208(channel, chip_select):
 
@@ -108,15 +109,15 @@ def read_mcp3208(channel, chip_select):
     return value
 
 
-# ================================================
+
 # REAL HARDWARE SENSOR READING
-# ================================================
+
 
 def get_hardware_sensor_values():
 
-    # --------------------------------------------
+
     # PIEZOELECTRIC MCP3208
-    # --------------------------------------------
+
 
     piezo_values = []
 
@@ -132,9 +133,9 @@ def get_hardware_sensor_values():
         )
 
 
-    # --------------------------------------------
+
     # PIEZORESISTIVE / FSR MCP3208
-    # --------------------------------------------
+
 
     fsr_values = []
 
@@ -151,7 +152,7 @@ def get_hardware_sensor_values():
 
 
     # Sensor order:
-    #
+
     # 0-5  = piezoelectric
     # 6-11 = piezoresistive
 
@@ -161,15 +162,15 @@ def get_hardware_sensor_values():
     )
 
 
-# ================================================
+
 # SIMULATED SENSOR READING
-# ================================================
+
 
 def get_simulated_sensor_values(sequence_number):
 
-    # --------------------------------------------
+
     # NORMAL PIEZO VALUES
-    # --------------------------------------------
+
 
     piezo_values = []
 
@@ -185,9 +186,9 @@ def get_simulated_sensor_values(sequence_number):
         )
 
 
-    # --------------------------------------------
+
     # NORMAL FSR VALUES
-    # --------------------------------------------
+
 
     fsr_values = []
 
@@ -203,9 +204,9 @@ def get_simulated_sensor_values(sequence_number):
         )
 
 
-    # ============================================
+
     # SIMULATED TEST CYCLE
-    # ============================================
+
 
     # Repeat every 6 seconds
 
@@ -219,12 +220,12 @@ def get_simulated_sensor_values(sequence_number):
     )
 
 
-    # --------------------------------------------
+
     # INDEX FINGER CONTACT
-    # --------------------------------------------
+
 
     # From second 1 to second 4:
-    #
+
     # Simulate the index finger pressing
     # against the cable.
 
@@ -240,12 +241,12 @@ def get_simulated_sensor_values(sequence_number):
         )
 
 
-    # --------------------------------------------
+
     # INDEX FINGER SLIP
-    # --------------------------------------------
+
 
     # From second 2 to second 3:
-    #
+
     # Simulate vibration/slip on
     # ElecIndex_2.
 
@@ -270,9 +271,9 @@ def get_simulated_sensor_values(sequence_number):
     )
 
 
-# ================================================
+
 # TIMING
-# ================================================
+
 
 next_sample_time = (
     time.ticks_us()
@@ -281,9 +282,9 @@ next_sample_time = (
 sequence_number = 0
 
 
-# ================================================
+
 # MAIN LOOP
-# ================================================
+
 
 while True:
 
@@ -297,34 +298,34 @@ while True:
     ) >= 0:
 
 
-        # ========================================
-        # SENSOR ACQUISITION
-        # ========================================
 
-        # ----------------------------------------
+        # SENSOR ACQUISITION
+
+
+
         # CURRENTLY:
         # simulated sensors
-        # ----------------------------------------
+
 
         sensor_values = get_simulated_sensor_values(
             sequence_number
         )
 
 
-        # ----------------------------------------
+
         # LATER, WHEN PCB IS READY:
-        #
+
         # Replace the line above with:
-        #
+
         # sensor_values = get_hardware_sensor_values()
-        #
+
         # NOTHING BELOW THIS POINT CHANGES.
-        # ----------------------------------------
 
 
-        # ========================================
+
+
         # CREATE DATA PACKET
-        # ========================================
+
 
         packet = (
             "DATA,"
@@ -338,18 +339,18 @@ while True:
         )
 
 
-        # ========================================
+
         # SEND OVER USB
-        # ========================================
+
 
         sys.stdout.write(
             packet
         )
 
 
-        # ========================================
+
         # SEQUENCE NUMBER
-        # ========================================
+
 
         sequence_number += 1
 
@@ -358,9 +359,9 @@ while True:
             sequence_number = 0
 
 
-        # ========================================
+
         # NEXT 500 Hz SAMPLE
-        # ========================================
+
 
         next_sample_time = (
             time.ticks_add(

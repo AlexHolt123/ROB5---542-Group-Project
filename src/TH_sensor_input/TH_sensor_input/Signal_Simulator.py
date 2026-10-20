@@ -1,3 +1,4 @@
+# Produces bounded ADC-like readings with configurable force, slip, and noise.
 import random
 from Sensor_Config import SENSORS
 

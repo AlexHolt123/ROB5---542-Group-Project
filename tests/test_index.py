@@ -1,3 +1,4 @@
+# Verifies that the application entry point returns its expected initial state.
 import unittest
 
 from src.index import create_app

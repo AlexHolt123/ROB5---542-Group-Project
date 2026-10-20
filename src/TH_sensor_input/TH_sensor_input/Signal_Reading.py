@@ -1,3 +1,4 @@
+# Selects the simulation reader now and leaves a clear boundary for hardware IO.
 from Signal_Simulator import SignalSimulator
 
 class SignalReader:

@@ -1,3 +1,4 @@
+# Bridges raw tactile ROS messages to filtered force, slip, plots, and logging.
 import time
 
 import rclpy
@@ -23,25 +24,25 @@ class TactileProcessingNode(Node):
         )
 
 
-        # ========================================
+
         # SETTINGS
-        # ========================================
+
 
         self.sample_rate = 500
 
 
-        # ========================================
+
         # SIGNAL PROCESSING
-        # ========================================
+
 
         self.processor = SignalProcessing(
             sample_rate=self.sample_rate
         )
 
 
-        # ========================================
+
         # LIVE PLOTTING
-        # ========================================
+
 
         self.plotter = SignalPlotter(
             sample_rate=self.sample_rate,
@@ -50,16 +51,16 @@ class TactileProcessingNode(Node):
         )
 
 
-        # ========================================
+
         # CSV LOGGING
-        # ========================================
+
 
         self.logger = DataLogger()
 
 
-        # ========================================
+
         # ROS2 SUBSCRIBER
-        # ========================================
+
 
         self.subscription = self.create_subscription(
             Int32MultiArray,
@@ -69,9 +70,9 @@ class TactileProcessingNode(Node):
         )
 
 
-        # ========================================
+
         # ROS2 PUBLISHERS
-        # ========================================
+
 
         self.slip_publisher = self.create_publisher(
             Float32MultiArray,
@@ -86,9 +87,9 @@ class TactileProcessingNode(Node):
         )
 
 
-        # ========================================
+
         # SENSOR GROUPS
-        # ========================================
+
 
         self.piezo_sensors = []
         self.resistive_sensors = []
@@ -110,9 +111,9 @@ class TactileProcessingNode(Node):
                 )
 
 
-        # ========================================
+
         # TIMING
-        # ========================================
+
 
         self.start_time = time.perf_counter()
 
@@ -126,15 +127,15 @@ class TactileProcessingNode(Node):
         )
 
 
-    # ============================================
+
     # SENSOR CALLBACK
-    # ============================================
+
 
     def sensor_callback(self, msg):
 
-        # ----------------------------------------
+
         # CHECK MESSAGE SIZE
-        # ----------------------------------------
+
 
         if len(msg.data) != 12:
 
@@ -146,9 +147,9 @@ class TactileProcessingNode(Node):
             return
 
 
-        # ========================================
+
         # TIME
-        # ========================================
+
 
         current_time = time.perf_counter()
 
@@ -158,9 +159,9 @@ class TactileProcessingNode(Node):
         )
 
 
-        # ========================================
+
         # CONVERT ROS2 ARRAY
-        # ========================================
+
 
         readings = {}
 
@@ -177,9 +178,9 @@ class TactileProcessingNode(Node):
             )
 
 
-        # ========================================
+
         # SIGNAL PROCESSING
-        # ========================================
+
 
         processed = (
             self.processor.process_all(
@@ -188,9 +189,9 @@ class TactileProcessingNode(Node):
         )
 
 
-        # ========================================
+
         # CREATE SLIP MESSAGE
-        # ========================================
+
 
         slip_message = Float32MultiArray()
 
@@ -204,9 +205,9 @@ class TactileProcessingNode(Node):
         ]
 
 
-        # ========================================
+
         # CREATE FORCE MESSAGE
-        # ========================================
+
 
         force_message = Float32MultiArray()
 
@@ -220,9 +221,9 @@ class TactileProcessingNode(Node):
         ]
 
 
-        # ========================================
+
         # PUBLISH PROCESSED DATA
-        # ========================================
+
 
         self.slip_publisher.publish(
             slip_message
@@ -233,9 +234,9 @@ class TactileProcessingNode(Node):
         )
 
 
-        # ========================================
+
         # CSV LOGGING
-        # ========================================
+
 
         self.logger.log(
             elapsed_time,
@@ -243,9 +244,9 @@ class TactileProcessingNode(Node):
         )
 
 
-        # ========================================
+
         # LIVE PLOTTING
-        # ========================================
+
 
         self.plotter.add_sample(
             elapsed_time,
@@ -253,24 +254,16 @@ class TactileProcessingNode(Node):
         )
 
 
-        # ========================================
+
         # TERMINAL OUTPUT
-        # ========================================
+
 
         self.sample_counter += 1
 
         if self.sample_counter >= 250:
 
             print(
-                "\n========================================"
-            )
-
-            print(
                 "Piezoelectric - Slip Magnitude"
-            )
-
-            print(
-                "----------------------------------------"
             )
 
             for sensor_name in self.piezo_sensors:
@@ -296,10 +289,6 @@ class TactileProcessingNode(Node):
                 "\nPiezoresistive - Force Signal"
             )
 
-            print(
-                "----------------------------------------"
-            )
-
             for sensor_name in self.resistive_sensors:
 
                 raw = (
@@ -322,9 +311,9 @@ class TactileProcessingNode(Node):
             self.sample_counter = 0
 
 
-    # ============================================
+
     # CLEAN SHUTDOWN
-    # ============================================
+
 
     def close_resources(self):
 
@@ -344,9 +333,9 @@ class TactileProcessingNode(Node):
         super().destroy_node()
 
 
-# ================================================
+
 # ROS2 MAIN
-# ================================================
+
 
 def main(args=None):
 

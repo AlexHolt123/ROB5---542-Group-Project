@@ -1,4 +1,5 @@
 
+# Writes raw and processed tactile samples to a timestamped sensor log stream.
 import csv 
 
 from datetime import datetime

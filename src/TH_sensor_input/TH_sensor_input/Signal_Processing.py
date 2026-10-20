@@ -1,3 +1,4 @@
+# Converts raw ADC readings into filtered slip and force signals.
 import math
 
 from TH_sensor_input.Sensor_Config import SENSORS

@@ -1,3 +1,4 @@
+# Adjusts the commanded grasp force from contact and slip feedback.
 import rclpy
 
 from rclpy.node import Node
@@ -16,12 +17,10 @@ class GraspControlNode(Node):
         )
 
 
-        # ========================================
-        # CONTACT DETECTION
-        # ========================================
+        # Contact detection thresholds and state.
 
         # TEMPORARY ADC units.
-        #
+
         # Current simulation:
         # no contact ≈ 300
         # contact    ≈ 1300
@@ -29,12 +28,10 @@ class GraspControlNode(Node):
         self.contact_threshold = 600.0
 
 
-        # ========================================
-        # SLIP DETECTION
-        # ========================================
+        # Slip detection thresholds and hysteresis state.
 
         # Hysteresis:
-        #
+
         # Slip starts above this value
         self.slip_on_threshold = 30.0
 
@@ -42,12 +39,10 @@ class GraspControlNode(Node):
         self.slip_off_threshold = 15.0
 
 
-        # ========================================
-        # TARGET FORCE SETTINGS
-        # ========================================
+        # Target force limits and adjustment steps.
 
         # TEMPORARY ADC units.
-        #
+
         # Later these values will be expressed
         # in Newtons after FSR calibration.
 
@@ -58,9 +53,7 @@ class GraspControlNode(Node):
         self.max_target_force = 3000.0
 
 
-        # ========================================
-        # TIMING
-        # ========================================
+        # Cooldowns prevent noisy sensor readings from causing rapid changes.
 
         # During slip, target force can increase
         # once every 0.5 seconds.
@@ -80,12 +73,10 @@ class GraspControlNode(Node):
         self.decrease_cooldown = 0.50
 
 
-        # ========================================
-        # SENSOR ORDER
-        # ========================================
+        # Sensor order shared by incoming tactile arrays and outgoing commands.
 
         # Index in all tactile arrays:
-        #
+
         # 0 Palm
         # 1 Thumb
         # 2 Index
@@ -103,18 +94,14 @@ class GraspControlNode(Node):
         ]
 
 
-        # ========================================
-        # LATEST SENSOR VALUES
-        # ========================================
+        # Most recent messages received from the sensor pipeline.
 
         self.latest_force = None
 
         self.latest_slip = None
 
 
-        # ========================================
-        # CONTACT STATE
-        # ========================================
+        # Per-sensor contact state retained between timer callbacks.
 
         self.contact_detected = [
             False,
@@ -126,9 +113,7 @@ class GraspControlNode(Node):
         ]
 
 
-        # ========================================
-        # SLIP STATE
-        # ========================================
+        # Per-sensor slip state retained between timer callbacks.
 
         self.slip_detected = [
             False,
@@ -140,12 +125,10 @@ class GraspControlNode(Node):
         ]
 
 
-        # ========================================
-        # TARGET FORCE
-        # ========================================
+        # Current target force sent to the grasp actuator.
 
         # Palm currently has no actuator.
-        #
+
         # Fingers have no requested force until
         # contact is detected.
 
@@ -159,13 +142,13 @@ class GraspControlNode(Node):
         ]
 
 
-        # ========================================
+
         # CONTACT REFERENCE FORCE
-        # ========================================
+
 
         # Stores the force measured when contact
         # was first established.
-        #
+
         # This becomes the minimum target force
         # while the object remains in contact.
 
@@ -179,9 +162,9 @@ class GraspControlNode(Node):
         ]
 
 
-        # ========================================
+
         # TIMING MEMORY
-        # ========================================
+
 
         self.last_increase_time = [
             0.0,
@@ -213,9 +196,9 @@ class GraspControlNode(Node):
         ]
 
 
-        # ========================================
+
         # ROS2 SUBSCRIBERS
-        # ========================================
+
 
         self.force_subscription = (
             self.create_subscription(
@@ -237,9 +220,9 @@ class GraspControlNode(Node):
         )
 
 
-        # ========================================
+
         # ROS2 PUBLISHERS
-        # ========================================
+
 
         # Desired force for each sensor region.
 
@@ -253,7 +236,7 @@ class GraspControlNode(Node):
 
 
         # Slip state:
-        #
+
         # 0 = no slip
         # 1 = slip
 
@@ -266,12 +249,12 @@ class GraspControlNode(Node):
         )
 
 
-        # ========================================
+
         # CONTROL LOOP
-        # ========================================
+
 
         # Tactile data arrives around 500 Hz.
-        #
+
         # Grasp adaptation runs at 50 Hz.
 
         self.control_timer = (
@@ -287,9 +270,9 @@ class GraspControlNode(Node):
         )
 
 
-    # ============================================
+
     # FORCE CALLBACK
-    # ============================================
+
 
     def force_callback(self, msg):
 
@@ -308,9 +291,9 @@ class GraspControlNode(Node):
         )
 
 
-    # ============================================
+
     # SLIP CALLBACK
-    # ============================================
+
 
     def slip_callback(self, msg):
 
@@ -329,9 +312,9 @@ class GraspControlNode(Node):
         )
 
 
-    # ============================================
+
     # CONTROL LOOP
-    # ============================================
+
 
     def control_loop(self):
 
@@ -352,9 +335,9 @@ class GraspControlNode(Node):
         )
 
 
-        # ========================================
+
         # PROCESS ALL SENSOR REGIONS
-        # ========================================
+
 
         for i in range(6):
 
@@ -367,9 +350,9 @@ class GraspControlNode(Node):
             )
 
 
-            # ====================================
+
             # CONTACT DETECTION
-            # ====================================
+
 
             contact = (
                 measured_force
@@ -377,9 +360,9 @@ class GraspControlNode(Node):
             )
 
 
-            # ====================================
+
             # CONTACT START
-            # ====================================
+
 
             if (
                 contact
@@ -389,18 +372,18 @@ class GraspControlNode(Node):
                 self.contact_detected[i] = True
 
 
-                # --------------------------------
+
                 # STORE INITIAL CONTACT FORCE
-                # --------------------------------
+
 
                 self.contact_reference_force[i] = (
                     measured_force
                 )
 
 
-                # --------------------------------
+
                 # INITIAL TARGET FORCE
-                # --------------------------------
+
 
                 # Palm currently has no actuator.
 
@@ -426,9 +409,9 @@ class GraspControlNode(Node):
                 )
 
 
-            # ====================================
+
             # CONTACT LOST
-            # ====================================
+
 
             if not contact:
 
@@ -461,9 +444,9 @@ class GraspControlNode(Node):
                 continue
 
 
-            # ====================================
+
             # SLIP START
-            # ====================================
+
 
             if not self.slip_detected[i]:
 
@@ -489,9 +472,9 @@ class GraspControlNode(Node):
                     )
 
 
-            # ====================================
+
             # SLIP CURRENTLY ACTIVE
-            # ====================================
+
 
             else:
 
@@ -500,9 +483,9 @@ class GraspControlNode(Node):
                 )
 
 
-                # --------------------------------
+
                 # SLIP STOPPED
-                # --------------------------------
+
 
                 if (
                     slip_magnitude
@@ -524,9 +507,9 @@ class GraspControlNode(Node):
                     )
 
 
-            # ====================================
+
             # INCREASE TARGET FORCE
-            # ====================================
+
 
             if (
                 i > 0
@@ -549,17 +532,17 @@ class GraspControlNode(Node):
                     )
 
 
-                    # --------------------------------
+
                     # IMPORTANT
-                    # --------------------------------
-                    #
+
+
                     # The current measured force is
                     # the force that failed to stop
                     # the slip.
-                    #
+
                     # Therefore the new target should
                     # always be ABOVE both:
-                    #
+
                     # current target
                     # and
                     # current measured force.
@@ -597,9 +580,9 @@ class GraspControlNode(Node):
                         )
 
 
-            # ====================================
+
             # REDUCE TARGET FORCE
-            # ====================================
+
 
             elif (
                 i > 0
@@ -668,9 +651,9 @@ class GraspControlNode(Node):
                         )
 
 
-        # ========================================
+
         # PUBLISH TARGET FORCE
-        # ========================================
+
 
         target_message = (
             Float32MultiArray()
@@ -688,9 +671,9 @@ class GraspControlNode(Node):
         )
 
 
-        # ========================================
+
         # PUBLISH SLIP STATE
-        # ========================================
+
 
         slip_message = (
             Int32MultiArray()
@@ -709,9 +692,9 @@ class GraspControlNode(Node):
         )
 
 
-# ================================================
+
 # ROS2 MAIN
-# ================================================
+
 
 def main(args=None):
 

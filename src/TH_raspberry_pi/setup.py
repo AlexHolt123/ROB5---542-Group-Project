@@ -1,3 +1,4 @@
+# Defines the ROS 2 package metadata and console entry point for the Pico node.
 from setuptools import find_packages, setup
 
 package_name = 'TH_raspberry_pi'

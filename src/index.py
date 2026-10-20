@@ -1,4 +1,4 @@
-"""Application entry point."""
+# Provides the small application state used by the repository smoke test.
 
 
 def create_app() -> dict[str, str]:

@@ -1,3 +1,4 @@
+# Runs the standalone sensor simulation used to inspect force and slip behavior.
 import time
 
 from Sensor_Config import SENSORS
@@ -118,7 +119,7 @@ try:
             if current_time >= next_print_time:
 
                 print(
-                    "\n=========================================="
+                    "\n"
                 )
 
                 print(
@@ -132,10 +133,6 @@ try:
 
                 print(
                     "\nPiezoelectric - Slip Magnitude"
-                )
-
-                print(
-                    "------------------------------------------"
                 )
 
                 for sensor_id, sensor in SENSORS.items():
@@ -169,10 +166,6 @@ try:
 
                 print(
                     "\nPiezoresistive - Force Signal"
-                )
-
-                print(
-                    "------------------------------------------"
                 )
 
                 for sensor_id, sensor in SENSORS.items():

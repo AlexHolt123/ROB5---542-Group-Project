@@ -1,4 +1,5 @@
 
+# Reads newline-delimited Pico packets and publishes validated tactile arrays.
 import rclpy 
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data

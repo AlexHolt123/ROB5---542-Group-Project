@@ -1,4 +1,5 @@
 
+# Maintains rolling sensor histories and refreshes the live diagnostic plots.
 from collections import deque 
 import matplotlib.pyplot as plt
 from TH_sensor_input.Sensor_Config import SENSORS

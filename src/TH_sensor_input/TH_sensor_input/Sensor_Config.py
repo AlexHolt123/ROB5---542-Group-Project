@@ -1,3 +1,4 @@
+# Maps each array position to the physical sensor and ADC channel it represents.
 SENSORS = {
     0: {
         "name": "ElecPalm_0",
