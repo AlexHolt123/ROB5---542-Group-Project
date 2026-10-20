@@ -210,7 +210,7 @@ def get_simulated_sensor_values(sequence_number):
     # Repeat every 6 seconds
 
     cycle_length = (
-        SAMPLE_RATE_HZ * 6
+        SAMPLE_RATE_HZ * 10 
     )
 
     cycle_position = (
@@ -231,7 +231,7 @@ def get_simulated_sensor_values(sequence_number):
     if (
         SAMPLE_RATE_HZ
         <= cycle_position
-        < SAMPLE_RATE_HZ * 4
+        < SAMPLE_RATE_HZ * 8
     ):
 
         fsr_values[2] = (
