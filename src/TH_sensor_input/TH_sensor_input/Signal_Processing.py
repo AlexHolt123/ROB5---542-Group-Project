@@ -41,6 +41,75 @@ class SignalProcessing:
                 self.previous_lp[sensor_name] = 0
                 self.envelope[sensor_name] = 0
 
+        self.fsr_calibration = [
+            (0.0, 0.0),
+
+            #127g
+            (817.0, 1.24587)
+
+            #158g
+
+            (1300.0, 1.54998)
+
+            #180g
+            (1887.4, 1.76580)
+
+            #208g
+            (2370.0, 2.04048)
+
+            #310g
+            (3140.0, 3.04110)
+
+            #410g 
+            (3333.3, 4.02210)
+
+            #508g
+            (3535.0, 4.98348)
+
+            #620g 
+            (3694.7, 6.08220)
+
+            #718g
+            (3713.3, 7.04258) 
+
+
+        ]
+
+    def adc_to_force(self, adc_value):
+
+        adc_value = float(adc_value)
+
+        if adc_value <= 0.0:
+            return 0.0
+
+        max_adc, max_force = (self.fsr_calibration[-1])
+
+        if adc_value >= max_adc:
+            return max_force
+
+        #Linear Interpolation
+
+        for i in range(len(self.fsr_calibration) -1):
+
+            adc_low, force_low = (self.fsr_calibration[i])
+
+            adc_high, force_high = (self.fsr_calibration[i+1])
+
+            if (adc_low <= adc_value <= adc_high):
+                adc_range = (adc_high - adc_low)
+
+                if adc_range ==0:
+                    return force_low
+
+
+                fraction = ((adc_value - adc_low)/adc_range)
+
+                force = (force_low + fraction * (force_high - force_low))
+
+                return force
+
+        return 0.0
+
     def process_piezoelectric(self, sensor_name, raw_value):
 
         if sensor_name not in self.previous_input:
@@ -50,7 +119,7 @@ class SignalProcessing:
             self.previous_lp[sensor_name] = 0.0
             self.envelope[sensor_name] = 0.0
         
-        
+        raw_value = float(raw_value)
         
         if self.previous_input[sensor_name] is None:
 
@@ -97,10 +166,14 @@ class SignalProcessing:
 
     def process_resistive(self, raw_value): #Dette er gjort kort da jeg ikke ved og vi skal have filter på eller hvordan?
 
+        raw_value = float(raw_value)
+
+        force_newtons = (self.adc_to_foce(raw_value))
 
         return {
             "raw": raw_value,
-            "force_signal": raw_value
+            "force_signal": force_newtons,
+            "force_newtown": force_newtons
         }
 
 
