@@ -168,7 +168,7 @@ class SignalProcessing:
 
         raw_value = float(raw_value)
 
-        force_newtons = (self.adc_to_foce(raw_value))
+        force_newtons = (self.adc_to_force(raw_value))
 
         return {
             "raw": raw_value,
