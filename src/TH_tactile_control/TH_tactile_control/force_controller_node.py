@@ -370,7 +370,7 @@ class ForceControllerNode(Node):
 
     #Publish Outputs
 
-    def publsih_outputs(self):
+    def publish_outputs(self):
 
         #Actuator Command
 
