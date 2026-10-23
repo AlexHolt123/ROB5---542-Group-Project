@@ -1,0 +1,446 @@
+
+import rclpy
+
+from rclpy.node import Node
+from rclpy.qos import qos_profile_sensor_data
+
+from std_msgs.msg import Float32MultiArray
+
+
+class ForceControllerNode(Node): 
+
+    def __init__(self):
+
+        super().__init__("force_controller_node")
+
+        #Finger Order
+
+        self.sensor_names = [
+            "Palm",
+            "Thumb",
+            "Index",
+            "Middle",
+            "Ring",
+            "Pinky"
+        ]
+
+
+        #Controller Settings
+
+        #We are using a P-Controller 
+
+        self.kp = 0.4
+
+        self.force_deadband = 0.05
+
+        self.max_command = 1.0
+
+        #Input Watchdog
+
+        self.watchdog_timeout = 0.25
+
+        #Latest Input Values
+
+        self.latest_target_force = None
+        self.latest_measured_force = None
+        self.last_target_time = None
+        self.last_force_time = None
+
+        #Output Values
+
+
+        self.force_error = [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+        ]
+
+
+        self.actuator_command = [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+        ]
+
+
+        #ROS2 Subcribers
+
+        self.target_subscription = (
+            self.create_subscription(
+                Float32MultiArray,
+                "/tactile/target_force",
+                self.target_callback,
+                qos_profile_sensor_data
+            )
+        )
+
+
+        self.force_subscription = (
+            self.create_subscription(
+                Float32MultiArray,
+                "/tactile/force",
+                self.force_callback,
+                qos_profile_sensor_data
+            )
+        )
+
+        #ROS2 Publishers
+
+        self.command_publisher = (
+            self.create_publisher(
+                Float32MultiArray,
+                "/tactile/actuator_command",
+                10
+            )
+        )
+
+
+        self.error_publisher = (
+            self.create_publisher(
+                Float32MultiArray,
+                "/tactile/force_error",
+                10
+            )
+        )
+
+        #Control Loop
+
+        self.control_frequency = 50.0
+
+        self.control_timer = (
+            self.create_timer(
+                1.0 / self.control_frequency, self.control_loop
+            )
+        )
+
+
+        self.last_debug_time = 0.0
+
+        self.debug_interval = 0.50
+
+
+        self.get_logger().info(
+            "Closed-loop force controller started."
+        )
+
+    #Target Callback 
+
+    def target_callback(self, msg):
+
+        if len(msg.data) != 6:
+
+            self.get_logger().warning(
+                f"Expected 6 target force values, "
+                f"received {len(msg.data)}"
+            )
+
+            return
+
+
+        self.latest_target_force = list(
+            msg.data
+        )
+
+
+        self.last_target_time = (
+            self.get_clock()
+            .now()
+            .nanoseconds
+            / 1_000_000_000.0
+        )
+
+    #Force Callback
+
+    def force_callback(self, msg):
+
+        if len(msg.data) != 6:
+
+            self.get_logger().warning(
+                f"Expected 6 measured force values, "
+                f"received {len(msg.data)}"
+            )
+
+            return
+
+
+        self.latest_measured_force = list(
+            msg.data
+        )
+
+
+        self.last_force_time = (
+            self.get_clock()
+            .now()
+            .nanoseconds
+            / 1_000_000_000.0
+        )
+
+    #Clamp
+
+    def clamp(self, value, minimum, maximum):
+
+        return max(minimum, min(maximum, value))
+
+    #Control Loop
+
+    def control_loop(self):
+
+        current_time = (
+            self.get_clock()
+            .now()
+            .nanoseconds
+            / 1_000_000_000.0
+        )
+
+        #Wait for Input Data
+
+        if self.latest_target_force is None:
+            return
+
+        if self.latest_measured_force is None:
+            return
+
+        #Watchdog
+
+
+        if self.last_target_time is None:
+            return
+
+        if self.last_force_time is None:
+            return
+
+
+        target_age = (
+            current_time
+            - self.last_target_time
+        )
+
+
+        force_age = (
+            current_time
+            - self.last_force_time
+        )
+
+
+        if (
+            target_age > self.watchdog_timeout
+            or
+            force_age > self.watchdog_timeout
+        ):
+
+            self.actuator_command = [
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0
+            ]
+
+
+            self.publish_outputs()
+
+            return
+
+
+        #Force Control
+
+
+        for i in range(6):
+
+            target_force = (
+                self.latest_target_force[i]
+            )
+
+            measured_force = (
+                self.latest_measured_force[i]
+            )
+
+            #Palm
+
+            if i == 0:
+
+                self.force_error[i] = 0.0
+
+                self.actuator_command[i] = 0.0
+
+                continue
+
+            #No Active Grasp
+
+            if target_force <= 0.0:
+
+                self.force_error[i] = 0.0
+
+                self.actuator_command[i] = 0.0
+
+                continue
+
+            #Force Error
+
+            error = (
+                target_force
+                - measured_force
+            )
+
+
+            self.force_error[i] = (
+                error
+            )
+
+            #Deadband
+
+            if (
+                abs(error)
+                <= self.force_deadband
+            ):
+
+                command = 0.0
+
+            #Proportional Control
+
+            else:
+
+                command= (self.kp * error)
+
+            #Command Saturation
+
+            command = self.clamp(
+                command,
+                -self.max_command,
+                self.max_command
+            )
+
+
+            self.actuator_command[i] = (
+                command
+            )
+
+        #Publish
+
+        self.publish_outputs()
+
+        #Debug
+
+        if (
+            current_time
+            - self.last_debug_time
+            >= self.debug_interval
+        ):
+
+            self.last_debug_time = (
+                current_time
+            )
+
+            index = 2
+
+
+            target = (
+                self.latest_target_force[index]
+            )
+
+            measured = (
+                self.latest_measured_force[index]
+            )
+
+            error = (
+                self.force_error[index]
+            )
+
+            command = (
+                self.actuator_command[index]
+            )
+
+
+            if target > 0.0:
+
+                self.get_logger().info(
+                    f"Index | "
+                    f"Target: {target:.2f} N | "
+                    f"Measured: {measured:.2f} N | "
+                    f"Error: {error:+.2f} N | "
+                    f"Command: {command:+.2f}"
+                )
+
+    #Publish Outputs
+
+    def publsih_outputs(self):
+
+        #Actuator Command
+
+        command_message = (
+            Float32MultiArray()
+        )
+
+
+        command_message.data = [
+            float(value)
+            for value
+            in self.actuator_command
+        ]
+
+
+        self.command_publisher.publish(
+            command_message
+        )
+
+        #Force Error
+
+        error_message = (
+            Float32MultiArray()
+        )
+
+
+        error_message.data = [
+            float(value)
+            for value
+            in self.force_error
+        ]
+
+
+        self.error_publisher.publish(
+            error_message
+        )
+
+
+#Main
+
+def main(args=None):
+
+    rclpy.init(args=args)
+
+    node = ForceControllerNode()
+
+    try:
+
+        rclpy.spin(node)
+
+    except KeyboardInterrupt:
+
+        pass
+
+    finally:
+
+        node.destroy_node()
+
+        if rclpy.ok():
+
+            rclpy.shutdown()
+
+
+if __name__ == "__main__":
+
+    main()
+
+
+
+
+            
+
+
