@@ -656,7 +656,7 @@ class GraspControlNode(Node):
                         < previous_target
                     ):
 
-                        self.searching_minimun[i] = True
+                        self.searching_minimum[i] = True
 
                         self.get_logger().info(
                             f"Reducing "
