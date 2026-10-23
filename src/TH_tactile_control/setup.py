@@ -26,6 +26,7 @@ setup(
     entry_points={
         'console_scripts': [
             'grasp_control_node = TH_tactile_control.grasp_control_node:main',
+            'force_controller_node = TH_tactile_control.force_controller_node:main',
         ],
     },
 )
