@@ -1,20 +1,27 @@
 # Tactile Sensing and Slip Control System
 
-This project implements a ROS2-based tactile sensing and slip detection system for a robotic hand.
+This project implements a ROS2-based tactile sensing, slip detection, adaptive gripping-force, and force-control system for a robotic hand intended for cable and deformable linear object manipulation.
 
 The system combines:
 
-- 6 piezoelectric tactile sensors for slip/vibration detection
-- 6 piezoresistive sensors for contact/force measurement
+- 6 piezoelectric tactile sensors for slip and vibration detection
+- 6 piezoresistive FSR sensors for contact and force measurement
 - 2 × MCP3208 12-bit ADCs
 - Raspberry Pi Pico H
 - ROS2 Jazzy
-- Signal filtering and slip detection
+- Piezoelectric signal filtering
+- FSR force calibration
+- Slip detection
 - Live plotting
 - CSV logging
 - Adaptive target-force control
+- Cable-specific minimum-force learning
+- Closed-loop force-error control
+- Normalized actuator command generation
 
-The software has been designed so that simulated sensor values can later be replaced by real sensor measurements without changing the rest of the ROS2 pipeline.
+The tactile sensor hardware, ADC acquisition, ROS2 processing, slip detection, adaptive target-force controller, and software force controller have been implemented and tested.
+
+The physical actuator interface is not yet implemented because the robotic hand has not yet been fitted with actuators.
 
 ---
 
@@ -23,68 +30,90 @@ The software has been designed so that simulated sensor values can later be repl
 The current architecture is:
 
 ```text
-               TACTILE HARDWARE / SIMULATION
+          TACTILE HARDWARE
 
-    Piezoelectric sensors      Piezoresistive sensors
-            │                         │
-            └───────────┬─────────────┘
-                        │
-                   2 × MCP3208
-                        │
-                       SPI
-                        │
-                Raspberry Pi Pico
-                        │
-                   USB Serial
-                        │
-                        ▼
-             TH_raspberry_pi
-             pico_serial_node
-                        │
-                        ▼
+ Piezoelectric sensors       Piezoresistive sensors
+          │                          │
+          └────────────┬─────────────┘
+                       │
+                  Conditioning
+                       │
+                  2 × MCP3208
+                       │
+                      SPI
+                       │
+               Raspberry Pi Pico
+                       │
+                  USB Serial
+                       │
+                       ▼
+              TH_raspberry_pi
+              pico_serial_node
+                       │
+                       ▼
                  /tactile/raw
-                        │
-                        ▼
-              TH_sensor_input
-           tactile_processing_node
-                        │
-             ┌──────────┴──────────┐
-             ▼                     ▼
-      Signal Processing      Logging / Plotting
-             │
-      ┌──────┴─────────┐
-      ▼                ▼
+                       │
+                       ▼
+               TH_sensor_input
+            tactile_processing_node
+                       │
+          ┌────────────┴─────────────┐
+          │                          │
+          ▼                          ▼
+  Signal Processing          Logging / Plotting
+          │
+     ┌────┴──────────┐
+     ▼               ▼
 /tactile/force   /tactile/slip_magnitude
-      │                │
-      └───────┬────────┘
-              ▼
+     │               │
+     └───────┬───────┘
+             ▼
        TH_tactile_control
        grasp_control_node
-              │
-              ▼
-     /tactile/target_force
+             │
+             ▼
+    /tactile/target_force
+             │
+             ▼
+      force_controller_node
+             │
+     ┌───────┴────────┐
+     ▼                ▼
+/tactile/force_error  /tactile/actuator_command
+                              │
+                              ▼
+                   FUTURE ACTUATOR INTERFACE
+                              │
+                              ▼
+                        Robotic Hand
 ```
 
-The actuator force controller is **not implemented yet**.
+The software force controller is implemented and has been tested using real FSR measurements.
 
-The future architecture will extend this with:
+The remaining physical closed-loop connection is:
 
 ```text
-/tactile/target_force
-          +
-   /tactile/force
-          │
-          ▼
-    Force Controller
+/tactile/actuator_command
           │
           ▼
    Actuator Interface
           │
           ▼
-     Robotic Hand
+       Actuator
+          │
+          ▼
+    Robotic Finger
+          │
+          ▼
+        Cable
+          │
+          ▼
+         FSR
+          │
+          └────────────── feedback
 ```
 
-This part will be implemented when the physical sensors, PCB and actuators are available.
+This part will be implemented once actuators are installed on the robotic hand.
 
 ---
 
@@ -103,7 +132,7 @@ Main responsibilities:
 - Detect packet sequence errors
 - Publish raw tactile sensor data
 
-Main ROS2 node:
+Main node:
 
 ```text
 pico_serial_node
@@ -123,15 +152,15 @@ Responsible for processing the raw tactile measurements.
 
 Main responsibilities:
 
-- Convert raw ROS2 arrays into named sensor values
+- Convert raw arrays into named sensor values
 - Process piezoelectric signals
-- Process piezoresistive signals
+- Convert FSR ADC readings to Newtons
 - Calculate slip magnitude
 - Publish processed sensor information
 - Live plotting
 - CSV logging
 
-Main ROS2 node:
+Main node:
 
 ```text
 tactile_processing_node
@@ -154,21 +183,26 @@ Published topics:
 
 ## TH_tactile_control
 
-Responsible for interpreting tactile information and determining the desired gripping force.
+Responsible for tactile interpretation, adaptive gripping-force generation, and software force control.
 
-Main responsibilities:
-
-- Detect physical contact
-- Detect slip
-- Increase target force when slip occurs
-- Reduce target force after the grasp becomes stable
-- Publish desired gripping force
-
-Main ROS2 node:
+Current nodes:
 
 ```text
 grasp_control_node
+force_controller_node
 ```
+
+### grasp_control_node
+
+Responsibilities:
+
+- Detect physical contact
+- Detect slip
+- Increase target force during slip
+- Reduce target force after the grasp becomes stable
+- Learn a cable-specific minimum gripping force
+- Reset learned values when the object is released
+- Publish desired gripping force
 
 Subscribed topics:
 
@@ -184,13 +218,39 @@ Published topics:
 /tactile/target_force
 ```
 
+### force_controller_node
+
+Responsibilities:
+
+- Compare target force with measured force
+- Calculate force error
+- Apply proportional force control
+- Apply force deadband
+- Saturate controller output
+- Detect stale sensor data using a watchdog
+- Publish a normalized actuator command
+
+Subscribed topics:
+
+```text
+/tactile/target_force
+/tactile/force
+```
+
+Published topics:
+
+```text
+/tactile/force_error
+/tactile/actuator_command
+```
+
 ---
 
 # 3. Sensor Configuration
 
-There are 12 tactile sensors.
+The complete architecture contains 12 tactile sensors.
 
-The sensor ordering is fixed throughout the complete system.
+The sensor ordering is fixed throughout the system.
 
 | Index | Sensor | Type |
 |---:|---|---|
@@ -213,7 +273,7 @@ The mapping is stored in:
 Sensor_Config.py
 ```
 
-The expected ADC layout is:
+Expected ADC mapping:
 
 ```text
 MCP3208 Piezo ADC
@@ -239,6 +299,21 @@ CH5 -> ResisPinky_11
 
 Channels 6 and 7 on both MCP3208 ADCs are currently unused.
 
+## Current physical test configuration
+
+At the current development stage, one piezoelectric sensor and one FSR are physically connected.
+
+They are treated as the Index sensor pair:
+
+```text
+Piezo ADC CH2 -> ElecIndex_2
+FSR ADC CH2   -> ResisIndex_8
+```
+
+The remaining ten values are currently transmitted as zero so that the complete 12-sensor packet structure remains unchanged.
+
+This allows the ROS2 architecture to remain identical when the remaining physical sensors are installed.
+
 ---
 
 # 4. Raspberry Pi Pico / MCP3208 Wiring
@@ -261,20 +336,20 @@ MOSI
 MISO
 ```
 
-Each ADC has an individual Chip Select.
+Each ADC has an individual Chip Select:
 
 ```text
 GP17 -> FSR MCP3208
 GP20 -> Piezo MCP3208
 ```
 
-The MCP3208 ADCs are powered using:
+The MCP3208 ADCs are powered and referenced using:
 
 ```text
 3.3 V
 ```
 
-This is important because the Raspberry Pi Pico GPIO pins are not 5 V tolerant.
+This is compatible with the Raspberry Pi Pico GPIO voltage level.
 
 ---
 
@@ -292,7 +367,7 @@ src/
             └── main.py
 ```
 
-The firmware runs using **MicroPython**, not normal desktop Python.
+The firmware runs using MicroPython.
 
 The Pico controls the acquisition timing.
 
@@ -302,13 +377,30 @@ Current sampling rate:
 500 complete scans / second
 ```
 
-Therefore one complete 12-sensor scan is generated every:
+One complete scan is therefore generated approximately every:
 
 ```text
 2 ms
 ```
 
-Each scan contains all 12 sensors.
+Each packet retains space for all 12 sensors.
+
+The current SPI configuration is approximately:
+
+```python
+spi = SPI(
+    0,
+    baudrate=1_000_000,
+    polarity=0,
+    phase=0,
+    sck=Pin(18),
+    mosi=Pin(19),
+    miso=Pin(16)
+)
+
+CS_FSR = Pin(17, Pin.OUT, value=1)
+CS_PIEZO = Pin(20, Pin.OUT, value=1)
+```
 
 ---
 
@@ -322,13 +414,20 @@ Format:
 DATA,<sequence>,<sensor0>,<sensor1>,...,<sensor11>
 ```
 
-Example:
+Current hardware example:
 
 ```text
-DATA,15237,2048,2047,2052,2049,2046,2048,301,298,1302,302,299,300
+DATA,15237,0,0,2048,0,0,0,0,0,1887,0,0,0
 ```
 
-The order is:
+The current physical Index pair appears at:
+
+```text
+ElecIndex_2  -> sensor index 2
+ResisIndex_8 -> sensor index 8
+```
+
+The complete order remains:
 
 ```text
 DATA
@@ -349,7 +448,7 @@ DATA
 └── ResisPinky_11
 ```
 
-The sequence number makes it possible to detect lost packets.
+The sequence number is used to detect lost packets.
 
 Example:
 
@@ -359,65 +458,90 @@ DATA,101,...
 DATA,103,...
 ```
 
-This means packet `102` was missed.
+indicates that packet `102` was missed.
 
 ---
 
-# 7. Simulation vs Real Hardware
+# 7. Real Hardware and Simulation
 
-The most important design principle in the Pico firmware is that the complete system operates on:
+The architecture was originally designed so that either simulated or physical sensor values could be used.
+
+The common interface is:
 
 ```python
 sensor_values
 ```
 
-Everything after `sensor_values` is identical regardless of whether the values originate from simulation or real ADC measurements.
+Everything after this variable remains identical.
 
-## Current simulation mode
+## Current mode: real hardware
 
-Currently the firmware uses:
-
-```python
-sensor_values = get_simulated_sensor_values(
-    sequence_number
-)
-```
-
-## Real hardware mode
-
-When the PCB and tactile sensors are ready, change this to:
+The current firmware uses:
 
 ```python
 sensor_values = get_hardware_sensor_values()
 ```
 
-Nothing below this point should need to change.
+The current physical implementation reads:
 
-The architecture is therefore:
+```python
+piezo_index = read_mcp3208(
+    2,
+    CS_PIEZO
+)
+
+fsr_index = read_mcp3208(
+    2,
+    CS_FSR
+)
+```
+
+and places the measurements into the complete 12-sensor array:
+
+```text
+0
+0
+Piezo Index
+0
+0
+0
+0
+0
+FSR Index
+0
+0
+0
+```
+
+## Optional simulation mode
+
+Simulation can still be used for software development.
+
+Conceptually:
 
 ```text
 SIMULATION
 
 get_simulated_sensor_values()
-          │
-          ▼
-     sensor_values
-          │
-          ▼
+           │
+           ▼
+      sensor_values
+           │
+           ▼
  USB / ROS2 / Processing
 ```
 
-and:
+or:
 
 ```text
 REAL HARDWARE
 
 get_hardware_sensor_values()
-          │
-          ▼
-     sensor_values
-          │
-          ▼
+           │
+           ▼
+      sensor_values
+           │
+           ▼
  USB / ROS2 / Processing
 ```
 
@@ -425,67 +549,47 @@ This separation should be preserved.
 
 ---
 
-# 8. Current Pico Simulation
+# 8. Hardware Validation
 
-The Pico firmware currently contains a tactile simulation used to test the complete ROS2 system before the PCB and sensors are available.
+The real Pico, PCB and MCP3208 acquisition path has been tested.
 
-Typical baseline values:
-
-```text
-Piezoelectric:
-approximately 2048 ± small noise
-
-Piezoresistive:
-approximately 300 ± small noise
-```
-
-The current simulation primarily tests the Index finger.
-
-Current test cycle:
+The following pipeline is operational:
 
 ```text
-0–1 s
-No contact
-
-1–2 s
-Index finger contact
-
-2–3 s
-Index contact + simulated slip
-
-3–8 s
-Contact remains but slip stops
-
-8–10 s
-No contact
+Physical sensor
+      ↓
+PCB conditioning
+      ↓
+MCP3208
+      ↓
+Raspberry Pi Pico
+      ↓
+USB serial
+      ↓
+pico_serial_node
+      ↓
+/tactile/raw
 ```
 
-During contact:
+The raw tactile topic has been measured at approximately:
 
 ```text
-ResisIndex_8 ≈ 1300
+500 Hz
 ```
 
-During simulated slip:
-
-```text
-ElecIndex_2 ≈ 2048 ± vibration
-```
-
-The simulation repeats automatically.
-
-These values are only used for software testing and should not be interpreted as physical force measurements.
+The current system therefore no longer depends on the original tactile simulation for normal testing.
 
 ---
 
 # 9. Piezoelectric Signal Processing
 
-The piezoelectric sensors are intended for detecting dynamic events such as:
+The piezoelectric sensors are intended to detect dynamic events such as:
 
 - vibration
-- movement
+- motion
 - cable slip
 - transient contact events
+- rubbing
 
 The current processing pipeline is:
 
@@ -518,94 +622,173 @@ Current filter parameters:
 
 ```text
 High-pass cutoff: 10 Hz
-Low-pass cutoff: 80 Hz
-Envelope cutoff: 6 Hz
+Low-pass cutoff:  80 Hz
+Envelope cutoff:   6 Hz
 ```
 
 The high-pass filter removes the DC baseline.
 
-This means the program does not require the physical piezoelectric baseline to be exactly:
+Each piezoelectric sensor has its own independent filter state.
+
+Filter memory must never be shared between different sensors.
+
+## Current measured response
+
+Approximate measurements from the real Index piezoelectric sensor:
 
 ```text
-2048
+Still:
+~4 slip magnitude
+
+Small movement / tap:
+~11
+
+Light slipping:
+~40
+
+Hard rubbing:
+~85
 ```
 
-Each piezoelectric sensor has its own independent filter memory.
+Current thresholds:
 
-Filter state must never be shared between different sensors.
+```text
+Slip ON  = 30
+Slip OFF = 15
+```
+
+These values have produced useful separation during current hardware tests.
 
 ---
 
-# 10. Piezoresistive Signal Processing
+# 10. Piezoresistive Signal Processing and Calibration
 
-At the moment, the piezoresistive measurements are passed directly through the processing system:
+The FSR measurements are now converted from MCP3208 ADC counts into Newtons.
 
-```text
-ADC value -> force_signal
-```
-
-Therefore:
-
-```text
-/tactile/force
-```
-
-currently contains ADC counts, **not Newtons**.
-
-For example:
-
-```text
-300
-1300
-```
-
-are currently arbitrary ADC measurements.
-
-When the physical piezoresistive sensors are available, they must be calibrated.
-
-The future pipeline should be:
+The current pipeline is:
 
 ```text
 ADC measurement
       │
       ▼
-Calibration function
+Calibration curve
       │
       ▼
 Force [N]
+      │
+      ▼
+/tactile/force
 ```
 
-After calibration:
+Therefore:
+
+```text
+/tactile/raw
+```
+
+still contains raw ADC measurements, while:
 
 ```text
 /tactile/force
 ```
 
-should publish physical force values in Newtons.
+contains calibrated force values in Newtons.
 
-Example:
+## Current FSR calibration
+
+Calibration was performed using the current mechanical setup consisting of:
+
+- FSR
+- rubber finger/glove material
+- 3D-printed force-transfer piece
+- known masses
+
+The FSR showed noticeable creep under constant load.
+
+For this reason, calibration measurements were generally evaluated approximately 10 seconds after the load was applied.
+
+Current calibration table:
+
+| ADC | Force [N] |
+|---:|---:|
+| 0.0 | 0.000 |
+| 817.0 | 1.246 |
+| 1300.0 | 1.550 |
+| 1887.4 | 1.766 |
+| 2370.0 | 2.040 |
+| 3140.0 | 3.041 |
+| 3333.3 | 4.022 |
+| 3535.0 | 4.983 |
+| 3694.7 | 6.082 |
+| 3713.3 | 7.044 |
+
+The conversion currently uses piecewise linear interpolation between calibration points.
+
+Values above the highest calibrated ADC value are clamped to the maximum calibrated force.
+
+The FSR response is strongly nonlinear.
+
+The sensor provides good sensitivity at lower forces but begins to flatten significantly at larger forces.
+
+In particular, the range above approximately 6 N currently provides relatively poor force resolution.
+
+## Validation examples
+
+For a known mass of approximately:
 
 ```text
-data:
-- 0.0
-- 2.4
-- 3.1
-- 1.8
-- 2.0
-- 1.9
+180 g
 ```
 
-Each piezoresistive sensor may require an individual calibration function.
+expected force:
+
+```text
+~1.77 N
+```
+
+measured force was approximately:
+
+```text
+1.75 N immediately
+1.92 N after approximately 10 seconds
+```
+
+For:
+
+```text
+310 g
+```
+
+expected force:
+
+```text
+~3.04 N
+```
+
+measured force was approximately:
+
+```text
+2.95 N immediately
+3.00 N after approximately 10 seconds
+```
+
+This confirms that the calibration is useful for the current prototype while also demonstrating FSR creep and trial-to-trial variation.
+
+The calibration applies to the current sensor and mechanical arrangement.
+
+Additional FSR sensors may require individual calibration.
 
 ---
 
-# 11. Adaptive Target Force Controller
+# 11. Adaptive Target-Force Controller
 
-The current grasp controller does **not** directly control motor power.
+The adaptive grasp controller does not directly command the motors.
 
-Instead, it determines the desired gripping force.
+Instead, it answers:
 
-This separation is intentional.
+```text
+"What gripping force should the hand attempt to apply?"
+```
 
 The two tactile sensor types have different responsibilities:
 
@@ -614,10 +797,46 @@ Piezoresistive sensor
 -> How much force is currently applied?
 
 Piezoelectric sensor
--> Is the object slipping?
+-> Is the cable slipping?
 ```
 
-The current controller behaves approximately as follows:
+The controller uses three important force values.
+
+## Contact reference force
+
+```text
+contact_reference_force
+```
+
+This is the measured force when physical contact is first detected.
+
+It represents the initial contact condition and remains unchanged during the current grasp.
+
+## Learned minimum force
+
+```text
+learned_min_force
+```
+
+This represents the lowest gripping force currently believed to be sufficient for the current cable.
+
+It is reset when contact is lost.
+
+## Target force
+
+```text
+target_force
+```
+
+This is the desired gripping force sent to the force controller.
+
+---
+
+# 12. Adaptive Minimum-Force Learning
+
+The controller now learns a cable-specific lower force limit.
+
+The sequence is approximately:
 
 ```text
 Contact detected
@@ -627,46 +846,94 @@ Initial target force =
 measured contact force
       │
       ▼
-Slip detected?
-      │
-     YES
+Slip detected
       │
       ▼
 Increase target force
       │
       ▼
-Slip stops?
-      │
-     YES
+Slip stops
       │
       ▼
 Wait
       │
       ▼
 Slowly reduce target force
+      │
+      ▼
+Slip occurs during reduction?
+      │
+     YES
+      │
+      ▼
+Learn new minimum force
 ```
 
-The target force is published on:
+The learned minimum is calculated from:
 
 ```text
-/tactile/target_force
+target force where slip returned
++
+learning margin
 ```
 
-The target-force values are currently ADC units because the physical force sensors have not yet been calibrated.
+Current learning margin:
 
-After calibration, the target-force topic should use Newtons.
+```text
+0.10 N
+```
+
+Example:
+
+```text
+Target reduced to 1.20 N
+        │
+        ▼
+Slip occurs
+        │
+        ▼
+1.20 N was insufficient
+        │
+        ▼
+learned_min_force = 1.30 N
+```
+
+The controller will then avoid intentionally reducing below approximately:
+
+```text
+1.30 N
+```
+
+for the remainder of that grasp.
+
+If slip later occurs again while the controller searches downward, the learned minimum can increase further.
+
+When contact is lost:
+
+```text
+contact_reference_force = 0
+learned_min_force = 0
+target_force = 0
+```
+
+The next cable therefore starts with a new learning process.
+
+Random transient slip does not automatically update the learned minimum.
+
+The minimum is specifically updated when slip occurs while the controller is actively reducing force and searching for the minimum stable grip.
 
 ---
 
-# 12. Current Controller Parameters
+# 13. Current Adaptive Controller Parameters
 
-The current parameters are intended for **simulation only**.
-
-Typical values currently include:
+Current parameters are expressed in physical force units.
 
 ```text
-Contact threshold:
-600 ADC units
+Contact ON threshold:
+0.80 N
+
+Contact OFF threshold:
+0.40 N
 
 Slip ON threshold:
 30
@@ -675,74 +942,285 @@ Slip OFF threshold:
 15
 
 Target force increment:
-100 ADC units
+0.25 N
 
 Target force decrement:
-25 ADC units
+0.10 N
+
+Minimum-force learning margin:
+0.10 N
 
 Maximum target force:
-3000 ADC units
+6.0 N
 
 Force increase cooldown:
-0.5 s
+0.50 s
 
 Release delay:
 1.0 s
 
 Force decrease cooldown:
-0.5 s
+0.50 s
 ```
 
-These parameters must be experimentally tuned using the physical system.
+The current:
 
-They should not be considered final values.
+```text
+6.0 N
+```
+
+maximum is primarily based on the useful range of the current FSR calibration.
+
+It must not yet be considered a validated mechanical safety limit.
+
+The final maximum gripping force must account for:
+
+- cable limits
+- robotic hand limits
+- actuator limits
+- sensor limits
+- mechanical design
+- safety requirements
 
 ---
 
-# 13. Slip Detection Hysteresis
+# 14. Slip Detection Hysteresis
 
-Slip detection uses two different thresholds.
+Slip detection uses two thresholds.
 
 Slip begins when:
 
 ```text
-slip magnitude >= slip_on_threshold
+slip magnitude >= 30
 ```
 
 Slip ends when:
 
 ```text
-slip magnitude <= slip_off_threshold
-```
-
-For example:
-
-```text
-Slip ON  = 30
-Slip OFF = 15
+slip magnitude <= 15
 ```
 
 This creates hysteresis.
 
-Without hysteresis, a signal close to one threshold could repeatedly produce:
+Without hysteresis, a signal near a single threshold could repeatedly switch between:
 
 ```text
 SLIP
 NO SLIP
 SLIP
 NO SLIP
-SLIP
 ```
 
-The two-threshold system makes the detection more stable.
+Using separate ON and OFF thresholds produces more stable detection.
 
 ---
 
-# 14. ROS2 Topics
+# 15. Force Controller
+
+The software force controller has now been implemented.
+
+It answers:
+
+```text
+"What actuator correction is required to move measured force toward target force?"
+```
+
+The force error is:
+
+```text
+force_error =
+target_force - measured_force
+```
+
+The first implementation uses proportional control:
+
+```text
+command = Kp × force_error
+```
+
+Current gain:
+
+```text
+Kp = 0.40
+```
+
+The output is normalized:
+
+```text
+-1.0 = maximum opening correction
+ 0.0 = hold
++1.0 = maximum closing correction
+```
+
+The controller output is saturated to:
+
+```text
+-1.0 ... +1.0
+```
+
+## Force deadband
+
+A small deadband prevents constant reaction to minor FSR noise.
+
+Current deadband:
+
+```text
+±0.05 N
+```
+
+Example:
+
+```text
+Target   = 3.00 N
+Measured = 2.97 N
+
+Error = +0.03 N
+```
+
+Since the error is inside the deadband:
+
+```text
+Command = 0.00
+```
+
+## Example positive error
+
+```text
+Target   = 3.00 N
+Measured = 1.50 N
+
+Error = +1.50 N
+```
+
+Using:
+
+```text
+Kp = 0.40
+```
+
+gives:
+
+```text
+Command = +0.60
+```
+
+This means the future actuator should move in the direction that increases gripping force.
+
+## Example negative error
+
+```text
+Target   = 3.00 N
+Measured = 3.50 N
+
+Error = -0.50 N
+
+Command = -0.20
+```
+
+This means the actuator should move in the direction that reduces gripping force.
+
+---
+
+# 16. Force Controller Watchdog
+
+The force controller contains a data watchdog.
+
+Current timeout:
+
+```text
+0.25 s
+```
+
+If either target-force data or measured-force data becomes stale, the controller sets the normalized actuator command to:
+
+```text
+0.0
+```
+
+This prevents the force controller from continuing to issue old commands when tactile data is no longer updating.
+
+Additional actuator-level safety behavior will be required when the physical actuator interface is implemented.
+
+---
+
+# 17. Step 9A Validation
+
+The software force controller has been tested using the real FSR.
+
+The following behavior has been verified:
+
+- Force error changes correctly as FSR pressure changes
+- Positive error produces a positive correction command
+- Negative error produces a negative correction command
+- Small errors inside the deadband produce zero correction
+- Target-force increases caused by slip are correctly received
+- Target-force reduction after slip stops is correctly received
+- Updated learned minimum forces are correctly followed
+- The force controller continues to respond correctly as the adaptive controller changes its target
+
+Therefore:
+
+```text
+Step 9A — Software force controller
+STATUS: IMPLEMENTED AND TESTED
+```
+
+The complete physical closed loop has not yet been validated because the robotic hand currently has no actuators.
+
+---
+
+# 18. Step 9B - Future Actuator Interface
+
+The remaining part of the physical force-control system is:
+
+```text
+/tactile/actuator_command
+          │
+          ▼
+    Actuator Interface
+          │
+          ▼
+     Physical Actuator
+          │
+          ▼
+       Finger Motion
+          │
+          ▼
+      Contact Force
+          │
+          ▼
+          FSR
+          │
+          └──────── feedback
+```
+
+Step 9B is intentionally postponed until the robotic hand is fitted with actuators.
+
+The actuator interface must be designed based on the actual hardware.
+
+Important information required before implementation includes:
+
+- actuator type
+- actuator model
+- control interface
+- position / velocity / torque / current control
+- command range
+- direction convention
+- gear ratio
+- mechanical limits
+- actuator feedback
+- maximum safe command
+- emergency stop behavior
+
+The current normalized command should not be connected directly to unknown actuator hardware.
+
+---
+
+# 19. ROS2 Topics
 
 ## /tactile/raw
 
-Contains raw data from all 12 sensors.
+Contains raw ADC data from all 12 tactile sensor positions.
 
 Type:
 
@@ -750,10 +1228,10 @@ Type:
 std_msgs/msg/Int32MultiArray
 ```
 
-Contains:
+Number of values:
 
 ```text
-12 values
+12
 ```
 
 Order:
@@ -772,6 +1250,8 @@ ResisMiddle
 ResisRing
 ResisPinky
 ```
+
+Current physical testing produces real values for the Index piezo and FSR channels and zeros for currently unconnected channels.
 
 ---
 
@@ -800,7 +1280,7 @@ Pinky
 
 ## /tactile/force
 
-Contains the six piezoresistive measurements.
+Contains calibrated FSR force.
 
 Type:
 
@@ -808,13 +1288,7 @@ Type:
 std_msgs/msg/Float32MultiArray
 ```
 
-Currently:
-
-```text
-ADC units
-```
-
-Future:
+Units:
 
 ```text
 Newtons
@@ -855,17 +1329,6 @@ means:
 Index finger slip detected
 ```
 
-The array order is:
-
-```text
-Palm
-Thumb
-Index
-Middle
-Ring
-Pinky
-```
-
 ---
 
 ## /tactile/target_force
@@ -878,28 +1341,88 @@ Type:
 std_msgs/msg/Float32MultiArray
 ```
 
+Units:
+
+```text
+Newtons
+```
+
 Example:
 
 ```text
-0
-0
-1500
-0
-0
-0
+0.0
+0.0
+2.5
+0.0
+0.0
+0.0
 ```
 
-currently means approximately:
+means:
 
 ```text
-Index target force = 1500 ADC units
+Index target force = 2.5 N
 ```
-
-After force calibration, this topic should instead represent Newtons.
 
 ---
 
-# 15. Live Plotting
+## /tactile/force_error
+
+Contains:
+
+```text
+target_force - measured_force
+```
+
+for each tactile region.
+
+Type:
+
+```text
+std_msgs/msg/Float32MultiArray
+```
+
+Units:
+
+```text
+Newtons
+```
+
+Positive values mean the measured force is below the target.
+
+Negative values mean the measured force is above the target.
+
+---
+
+## /tactile/actuator_command
+
+Contains the normalized output of the force controller.
+
+Type:
+
+```text
+std_msgs/msg/Float32MultiArray
+```
+
+Range:
+
+```text
+-1.0 ... +1.0
+```
+
+Meaning:
+
+```text
+-1.0 = opening / force-reduction correction
+ 0.0 = hold
++1.0 = closing / force-increase correction
+```
+
+This topic is not yet connected to physical actuators.
+
+---
+
+# 20. Live Plotting
 
 `TH_sensor_input` provides live Matplotlib plots.
 
@@ -920,7 +1443,7 @@ Moving window:
 5 seconds
 
 Plot refresh:
-10 Hz
+~10 Hz
 
 Sensor acquisition:
 500 Hz
@@ -928,13 +1451,13 @@ Sensor acquisition:
 
 Plotting is intentionally slower than acquisition.
 
-The GUI should never determine the tactile sensor sampling rate.
+The GUI must never determine the tactile sensor sampling rate.
 
 The Raspberry Pi Pico remains responsible for the 500 Hz acquisition timing.
 
 ---
 
-# 16. CSV Logging
+# 21. CSV Logging
 
 Sensor data is logged to:
 
@@ -942,21 +1465,22 @@ Sensor data is logged to:
 logs/sensor_log.csv
 ```
 
-The CSV file is overwritten every time the tactile processing node is started.
+The file is overwritten each time the tactile processing node is started.
 
-This prevents large numbers of test CSV files from accumulating.
+The log contains information including:
 
-The log currently contains:
+- time
+- raw values
+- piezoelectric filtered values
+- slip magnitude
+- FSR measurements
+- processed force signal
 
-- Time
-- Raw values for all sensors
-- Piezoelectric band-pass values
-- Slip magnitude
-- Piezoresistive force signal
+The processed FSR force is now expressed in Newtons after calibration.
 
 ---
 
-# 17. Development Environment
+# 22. Development Environment
 
 Current development environment:
 
@@ -974,13 +1498,7 @@ sudo apt install python3-serial
 sudo apt install micropython-mpremote
 ```
 
-Matplotlib may also be required:
-
-```bash
-python3 -m pip install matplotlib
-```
-
-If the `ros2` command is unavailable:
+If `ros2` is unavailable:
 
 ```bash
 source /opt/ros/jazzy/setup.bash
@@ -988,7 +1506,7 @@ source /opt/ros/jazzy/setup.bash
 
 ---
 
-# 18. Raspberry Pi Pico MicroPython Setup
+# 23. Raspberry Pi Pico MicroPython Setup
 
 The Raspberry Pi Pico uses MicroPython.
 
@@ -1020,9 +1538,9 @@ ls /dev/ttyACM*
 
 ---
 
-# 19. Uploading Pico Firmware
+# 24. Uploading Pico Firmware
 
-To temporarily run the local firmware:
+To temporarily run local firmware:
 
 ```bash
 mpremote connect /dev/ttyACM0 run \
@@ -1037,7 +1555,7 @@ src/TH_raspberry_pi/TH_raspberry_pi/raspberry_pi_firmware/main.py \
 :main.py
 ```
 
-Then reset the Pico:
+Then reset:
 
 ```bash
 mpremote connect /dev/ttyACM0 reset
@@ -1051,9 +1569,9 @@ The Pico automatically executes:
 
 when it starts.
 
-Do not leave `mpremote` connected while the ROS2 serial node is running.
+Do not leave `mpremote` connected while the ROS2 serial bridge is running.
 
-Only one program should access:
+Only one process should access:
 
 ```text
 /dev/ttyACM0
@@ -1063,27 +1581,41 @@ at a time.
 
 ---
 
-# 20. Building the ROS2 Workspace
+# 25. Building the ROS2 Workspace
 
 From the repository root:
+
+```bash
+cd ~/Desktop/TactileHand/ROB5---542-Group-Project
+```
+
+Source ROS2:
 
 ```bash
 source /opt/ros/jazzy/setup.bash
 ```
 
-Build the complete workspace:
+Build:
 
 ```bash
 colcon build --symlink-install
 ```
 
-Then source it:
+Source the workspace:
 
 ```bash
 source install/setup.bash
 ```
 
-The following generated ROS2 folders should not be committed to Git:
+To build only the tactile control package:
+
+```bash
+colcon build \
+    --packages-select TH_tactile_control \
+    --symlink-install
+```
+
+Generated ROS2 folders should not be committed:
 
 ```text
 build/
@@ -1095,9 +1627,9 @@ They should remain in `.gitignore`.
 
 ---
 
-# 21. Running the Complete System
+# 26. Running the Current Complete Software System
 
-Three ROS2 nodes currently need to run.
+Four ROS2 nodes are currently used.
 
 ## Terminal 1 - Pico Bridge
 
@@ -1127,10 +1659,11 @@ This node provides:
 
 ```text
 Signal filtering
+FSR force conversion
 Slip calculation
 Live plotting
 CSV logging
-ROS2 processed sensor topics
+Processed ROS2 sensor topics
 ```
 
 ---
@@ -1148,9 +1681,22 @@ ros2 run TH_tactile_control grasp_control_node
 
 ---
 
-# 22. Inspecting ROS2 Topics
+## Terminal 4 - Force Controller
 
-List all topics:
+```bash
+cd ~/Desktop/TactileHand/ROB5---542-Group-Project
+
+source /opt/ros/jazzy/setup.bash
+source install/setup.bash
+
+ros2 run TH_tactile_control force_controller_node
+```
+
+---
+
+# 27. Inspecting ROS2 Topics
+
+List topics:
 
 ```bash
 ros2 topic list
@@ -1162,13 +1708,13 @@ Inspect raw tactile data:
 ros2 topic echo /tactile/raw
 ```
 
-Check raw tactile acquisition frequency:
+Check acquisition frequency:
 
 ```bash
 ros2 topic hz /tactile/raw
 ```
 
-Expected rate:
+Expected:
 
 ```text
 approximately 500 Hz
@@ -1192,318 +1738,145 @@ Inspect slip detection:
 ros2 topic echo /tactile/slip_detected
 ```
 
-Inspect adaptive target force:
+Inspect target force:
 
 ```bash
 ros2 topic echo /tactile/target_force
 ```
 
----
-
-# 23. Switching From Simulation to Real Hardware
-
-When the PCB and physical sensors arrive, use the following procedure.
-
-## Step 1 - Verify the PCB
-
-Verify:
-
-```text
-MCP3208 #1:
-Piezoelectric sensors on CH0-CH5
-
-MCP3208 #2:
-Piezoresistive sensors on CH0-CH5
-```
-
-Verify:
-
-```text
-3.3 V supply
-Shared SPI bus
-Correct Chip Select wiring
-Common ground
-```
-
----
-
-## Step 2 - Test Raw MCP3208 Acquisition
-
-The Pico firmware already contains:
-
-```python
-get_hardware_sensor_values()
-```
-
-Run the firmware directly and verify that all twelve values change correctly.
-
-Since the MCP3208 is a 12-bit ADC, all valid measurements should remain between:
-
-```text
-0-4095
-```
-
----
-
-## Step 3 - Change Sensor Source
-
-In the Raspberry Pi Pico firmware, change:
-
-```python
-sensor_values = get_simulated_sensor_values(
-    sequence_number
-)
-```
-
-to:
-
-```python
-sensor_values = get_hardware_sensor_values()
-```
-
-No other part of the communication or ROS2 pipeline should need to change.
-
----
-
-## Step 4 - Verify ROS2 Transport
-
-Run:
+Inspect force error:
 
 ```bash
-ros2 topic echo /tactile/raw
+ros2 topic echo /tactile/force_error
 ```
 
-Then:
+Inspect normalized actuator command:
 
 ```bash
-ros2 topic hz /tactile/raw
-```
-
-Confirm:
-
-```text
-12 changing sensor values
-approximately 500 Hz
+ros2 topic echo /tactile/actuator_command
 ```
 
 ---
 
-## Step 5 - Characterize the Piezoelectric Sensors
+# 28. Current Closed-Loop Control Concept
 
-Record physical measurements for:
-
-```text
-No contact
-Normal grasp
-Intentional cable slip
-Hand movement without slip
-External vibration
-Impacts
-Cable movement
-```
-
-Use these measurements to validate or tune:
+The complete intended control structure is:
 
 ```text
-High-pass cutoff
-Low-pass cutoff
-Envelope cutoff
-Slip ON threshold
-Slip OFF threshold
+                 PIEZOELECTRIC SENSOR
+                         │
+                         ▼
+                  Slip Magnitude
+                         │
+                         ▼
+                  Slip Detection
+                         │
+                         ▼
+              Adaptive Grasp Controller
+                         │
+                         ▼
+                    Target Force
+                         │
+                         ▼
+                   ┌──────────┐
+                   │    -     │◄───────────────┐
+                   └────┬─────┘                │
+                        │                      │
+                        ▼                      │
+                   Force Error                 │
+                        │                      │
+                        ▼                      │
+                 Force Controller              │
+                        │                      │
+                        ▼                      │
+              Normalized Command               │
+                        │                      │
+                        ▼                      │
+               Actuator Interface              │
+                        │                      │
+                        ▼                      │
+                     Motor                     │
+                        │                      │
+                        ▼                      │
+                  Robot Finger                 │
+                        │                      │
+                        ▼                      │
+                      Cable                    │
+                        │                      │
+                        ▼                      │
+                 Piezoresistive FSR            │
+                        │                      │
+                        └──── Measured Force ──┘
 ```
 
-The current values are:
+Everything up to:
 
 ```text
-High-pass = 10 Hz
-Low-pass = 80 Hz
-Envelope = 6 Hz
+Normalized Command
 ```
 
-These values must be validated experimentally.
+has been implemented and tested.
+
+The remaining:
+
+```text
+Normalized Command
+        ↓
+Actuator Interface
+        ↓
+Motor
+```
+
+will be implemented once the physical actuators are available.
 
 ---
 
-## Step 6 - Calibrate the Piezoresistive Sensors
+# 29. Isaac Sim Integration
 
-Apply known forces to each sensor.
+The architecture remains compatible with future Isaac Sim integration.
 
-Example calibration points:
-
-```text
-0 N
-1 N
-2 N
-3 N
-4 N
-5 N
-...
-```
-
-Record the corresponding ADC values.
-
-Create a calibration relationship:
-
-```text
-ADC -> Force [N]
-```
-
-Each sensor may require its own calibration curve.
-
-After calibration:
-
-```text
-/tactile/force
-```
-
-should publish Newtons instead of ADC units.
-
----
-
-## Step 7 - Update Controller Parameters
-
-After calibration, replace all temporary ADC-based controller values.
-
-Current example:
-
-```text
-force_increment = 100 ADC
-max_target_force = 3000 ADC
-```
-
-Future example:
-
-```text
-force_increment = 0.25 N
-max_target_force = X N
-```
-
-The maximum permitted gripping force should be selected based on:
-
-```text
-Sensor limits
-Cable/object limits
-Robotic hand limits
-Actuator limits
-Safety requirements
-```
-
----
-
-# 24. Future Force Controller
-
-The current adaptive grasp controller answers:
-
-```text
-"What gripping force do we want?"
-```
-
-It does not yet answer:
-
-```text
-"What motor command will produce that gripping force?"
-```
-
-The future force controller will calculate:
-
-```text
-force_error =
-target_force - measured_force
-```
-
-Conceptually:
-
-```text
-Target Force
-      │
-      ▼
-      (-) <──────── Measured Force
-      │
-      ▼
- Force Error
-      │
-      ▼
-Force Controller
-      │
-      ▼
-Actuator Command
-      │
-      ▼
-Motor / Robotic Finger
-      │
-      ▼
-Object
-      │
-      ▼
-Piezoresistive Sensor
-      │
-      └────────────── feedback
-```
-
-The force controller may initially use proportional control:
-
-```text
-P controller
-```
-
-and later be upgraded if necessary to:
-
-```text
-PI
-PID
-```
-
-This controller should be designed and tuned using the physical robotic hand rather than a synthetic actuator model.
-
----
-
-# 25. Isaac Sim Integration
-
-The current architecture is intentionally compatible with future Isaac Sim integration.
-
-A future Isaac Sim interface should produce the same tactile sensor structure:
-
-```text
-12 sensor values
-```
-
-and publish:
+A simulated tactile interface should publish the same 12-value structure:
 
 ```text
 /tactile/raw
 ```
 
-This would allow:
+This allows:
 
 ```text
-Real Pico
-    OR
+Physical Pico
+     OR
 Isaac Sim
-    OR
+     OR
 Software Simulation
-       │
-       ▼
+      │
+      ▼
 /tactile/raw
-       │
-       ▼
-Same processing
+      │
+      ▼
+Same tactile processing
+      │
+      ▼
 Same slip detection
-Same grasp adaptation
+      │
+      ▼
+Same adaptive grasp controller
+      │
+      ▼
+Same force controller
 ```
 
-The Isaac simulation should model the sensors as follows.
-
-## Piezoresistive Simulation
+## Simulated piezoresistive signal
 
 Can be generated from:
 
 ```text
-Contact force
-Normal force
+Normal contact force
 Finger-object interaction
+Contact pressure
 ```
 
-## Piezoelectric Simulation
+## Simulated piezoelectric signal
 
 Can be generated from:
 
@@ -1515,11 +1888,11 @@ Vibration
 Collision impulses
 ```
 
-The tactile processing ROS2 packages should therefore require minimal changes when Isaac Sim integration is added.
+The current ROS2 processing architecture should therefore require minimal modification when Isaac Sim is introduced.
 
 ---
 
-# 26. Software Responsibilities
+# 30. Software Responsibilities
 
 The software should remain separated into clear responsibilities.
 
@@ -1532,113 +1905,198 @@ TH_raspberry_pi
 ```text
 TH_sensor_input
 
-"What is being sensed?"
+"What is being sensed physically?"
 ```
 
 ```text
-TH_tactile_control
+grasp_control_node
 
-"What gripping force is required?"
+"What gripping force should be requested?"
 ```
 
 ```text
-Future Force Controller
+force_controller_node
 
-"What actuator command is required to reach that force?"
+"What correction is required to reach that force?"
 ```
 
 ```text
-Future Actuator Interface
+Future actuator interface
 
-"Send the command to the physical motor."
+"How is that correction sent to the physical actuator?"
 ```
 
-Avoid directly controlling actuators from `TH_sensor_input`.
+The tactile processing node should not directly control actuators.
 
-This separation makes the system easier to debug, simulate and replace hardware components.
+This separation makes the system easier to:
+
+- debug
+- simulate
+- test
+- tune
+- replace hardware components
+- integrate with Isaac Sim
 
 ---
 
-# 27. Important Development Notes
+# 31. Important Development Notes
 
-Do not assume simulation thresholds are valid for real hardware.
+The current system uses real sensor data, but several parameters will still require further validation once the complete robotic hand is assembled.
 
-The following values are temporary:
+In particular:
 
 ```text
-ADC baselines
-Contact threshold
-Slip thresholds
-Force increments
-Force decrements
-Maximum target force
-Timing parameters
+Final force-controller gain
+Final deadband
+Maximum safe grip force
+Actuator command limits
+Mechanical limits
+Slip thresholds for the complete hand
+FSR calibration for additional fingers
 ```
 
-They must be experimentally determined.
+must be validated experimentally.
 
-The Pico should remain responsible for the sensor acquisition frequency.
+The Pico should remain responsible for sensor acquisition timing.
 
-Plotting, logging and ROS2 processing should never control the ADC sampling rate.
+Plotting, logging and ROS2 processing must not determine the ADC sampling rate.
 
-The expected tactile acquisition rate is:
+Expected tactile acquisition rate:
 
 ```text
 500 Hz
 ```
 
+The current force-controller values:
+
+```text
+Kp = 0.40
+deadband = 0.05 N
+```
+
+are development values.
+
+They should not be considered final until the real actuator dynamics are known.
+
 ---
 
-# 28. Current Development Status
+# 32. Current Development Status
 
 ## Implemented and Tested
 
-- [x] 12-sensor configuration
+- [x] 12-sensor architecture
+- [x] Sensor mapping
 - [x] Software sensor simulation
 - [x] 500 Hz acquisition architecture
-- [x] Piezoelectric signal filtering
-- [x] Slip magnitude calculation
-- [x] Piezoresistive signal handling
-- [x] Live plotting
-- [x] CSV logging
+- [x] Physical PCB
+- [x] MCP3208 SPI acquisition
+- [x] Dual MCP3208 Chip Select architecture
 - [x] Raspberry Pi Pico MicroPython firmware
 - [x] USB serial communication
 - [x] ROS2 Pico bridge
 - [x] `/tactile/raw`
+- [x] Real Index piezoelectric sensor acquisition
+- [x] Real Index FSR acquisition
+- [x] Piezoelectric signal filtering
+- [x] Slip magnitude calculation
+- [x] Real slip characterization
+- [x] Slip hysteresis
 - [x] `/tactile/slip_magnitude`
-- [x] `/tactile/force`
-- [x] Slip detection
+- [x] FSR calibration
+- [x] ADC-to-Newton conversion
+- [x] `/tactile/force` in Newtons
+- [x] Live plotting
+- [x] CSV logging
+- [x] Contact detection
 - [x] `/tactile/slip_detected`
 - [x] Adaptive target-force logic
 - [x] `/tactile/target_force`
+- [x] Target-force increase during slip
+- [x] Target-force reduction after stable grasp
+- [x] Cable-specific learned minimum force
+- [x] Learned-minimum reset after contact loss
+- [x] Software force-error controller
+- [x] Force deadband
+- [x] Controller output saturation
+- [x] Controller input watchdog
+- [x] `/tactile/force_error`
+- [x] `/tactile/actuator_command`
+- [x] Step 9A software force-controller validation
 - [x] Simulation-to-real-hardware abstraction
-- [x] MCP3208 SPI firmware
-- [x] Dual MCP3208 Chip Select architecture
-- [x] Complete simulated ROS2 pipeline
 
-## Waiting for Physical Hardware
+## Partially Implemented / Waiting for Remaining Hardware
 
-- [ ] Physical PCB
-- [ ] Physical piezoelectric sensors
-- [ ] Physical piezoresistive sensors
-- [ ] Verify real MCP3208 measurements
+- [ ] Install remaining piezoelectric sensors
+- [ ] Install remaining FSR sensors
 - [ ] Verify all 12 physical channels
-- [ ] Characterize piezoelectric sensor response
-- [ ] Calibrate piezoresistive sensors
-- [ ] Convert `/tactile/force` to Newtons
-- [ ] Determine real contact threshold
-- [ ] Determine real slip thresholds
-- [ ] Determine safe force limits
-- [ ] Characterize robotic hand actuator response
+- [ ] Calibrate each additional FSR
+- [ ] Validate slip thresholds on all fingers
+- [ ] Determine final safe gripping-force limit
+- [ ] Install robotic hand actuators
+- [ ] Characterize actuator response
 
 ## Future Development
 
-- [ ] Implement force controller
-- [ ] Connect target force to physical actuators
-- [ ] Tune closed-loop grasp control
-- [ ] Validate slip recovery experimentally
+- [ ] Physical actuator interface
+- [ ] Connect normalized controller command to actuators
+- [ ] Close the physical force-feedback loop
+- [ ] Tune `Kp` using the real hand
+- [ ] Tune force deadband using the real hand
+- [ ] Validate measured force convergence to target force
+- [ ] Validate adaptive slip recovery with physical actuators
+- [ ] Validate learned minimum force on different cables
+- [ ] Implement actuator safety limits
+- [ ] Implement emergency-stop behavior
 - [ ] Isaac Sim tactile integration
-- [ ] ROS2 launch file for complete tactile stack
+- [ ] ROS2 launch file for the complete tactile stack
 - [ ] Optional automatic hardware/simulation selection
 - [ ] Custom ROS2 tactile message types if required
-- [ ] System-level validation
+- [ ] Full system-level validation
+
+---
+
+# 33. Current Project State Summary
+
+The current prototype has progressed from simulated tactile data to real tactile sensing and force-control logic.
+
+The following chain is operational:
+
+```text
+Physical tactile sensors
+        ↓
+PCB conditioning
+        ↓
+MCP3208 ADCs
+        ↓
+Raspberry Pi Pico
+        ↓
+USB serial
+        ↓
+ROS2 raw tactile data
+        ↓
+Signal processing
+        ↓
+Force [N] + Slip Magnitude
+        ↓
+Contact / Slip Detection
+        ↓
+Adaptive Target Force
+        ↓
+Cable-Specific Minimum Force Learning
+        ↓
+Force Error
+        ↓
+Proportional Force Controller
+        ↓
+Normalized Actuator Command
+```
+
+The primary remaining hardware dependency is:
+
+```text
+Normalized Actuator Command
+        ↓
+Physical Actuator Interface
+        ↓
+Robot Hand Actuators
+```
