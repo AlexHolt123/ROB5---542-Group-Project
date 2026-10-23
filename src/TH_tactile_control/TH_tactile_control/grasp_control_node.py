@@ -25,7 +25,8 @@ class GraspControlNode(Node):
         # no contact ≈ 300
         # contact    ≈ 1300
 
-        self.contact_threshold = 600.0
+        self.contact_on_threshold = 0.8
+        self.contact_off_threshold = 0.4
 
 
         # Slip detection thresholds and hysteresis state.
@@ -46,11 +47,11 @@ class GraspControlNode(Node):
         # Later these values will be expressed
         # in Newtons after FSR calibration.
 
-        self.force_increment = 100.0
+        self.force_increment = 0.25
 
-        self.force_decrement = 25.0
+        self.force_decrement = 0.1
 
-        self.max_target_force = 3000.0
+        self.max_target_force = 6.0
 
 
         # Cooldowns prevent noisy sensor readings from causing rapid changes.
@@ -266,7 +267,7 @@ class GraspControlNode(Node):
 
 
         self.get_logger().info(
-            "Adaptive target-force controller started."
+            "Adaptive target-force(Newton) controller started."
         )
 
 
@@ -353,11 +354,13 @@ class GraspControlNode(Node):
 
             # CONTACT DETECTION
 
+            if self.contact_detected[i]:
 
-            contact = (
-                measured_force
-                >= self.contact_threshold
-            )
+                contact = (measured_force > self.contact_off_threshold)
+
+            else:
+                
+                contact = (measured_force >= self.contact_on_threshold)
 
 
 
@@ -371,13 +374,15 @@ class GraspControlNode(Node):
 
                 self.contact_detected[i] = True
 
+                reference_force = min(measured_force, self.max_target_force)
+
 
 
                 # STORE INITIAL CONTACT FORCE
 
 
                 self.contact_reference_force[i] = (
-                    measured_force
+                    reference_force
                 )
 
 
@@ -390,7 +395,7 @@ class GraspControlNode(Node):
                 if i > 0:
 
                     self.target_force[i] = (
-                        measured_force
+                        reference_force
                     )
 
 
@@ -403,9 +408,9 @@ class GraspControlNode(Node):
                     f"Contact detected: "
                     f"{self.sensor_names[i]} | "
                     f"Measured force: "
-                    f"{measured_force:.1f} | "
+                    f"{measured_force:.2f} N | "
                     f"Target force: "
-                    f"{self.target_force[i]:.1f}"
+                    f"{self.target_force[i]:.2f} N"
                 )
 
 
@@ -419,7 +424,9 @@ class GraspControlNode(Node):
 
                     self.get_logger().info(
                         f"Contact lost: "
-                        f"{self.sensor_names[i]}"
+                        f"{self.sensor_names[i]} | "
+                        f"Measured: "
+                        f"{measured_force:.2f} N"
                     )
 
 
@@ -428,9 +435,7 @@ class GraspControlNode(Node):
                 self.slip_detected[i] = False
 
 
-                self.contact_reference_force[i] = (
-                    0.0
-                )
+                self.contact_reference_force[i] = (0.0)
 
 
                 # No object means no requested
@@ -466,7 +471,7 @@ class GraspControlNode(Node):
                         f"Slip detected: "
                         f"{self.sensor_names[i]} | "
                         f"Measured force: "
-                        f"{measured_force:.1f} | "
+                        f"{measured_force:.2f} | "
                         f"Slip: "
                         f"{slip_magnitude:.1f}"
                     )
@@ -502,6 +507,8 @@ class GraspControlNode(Node):
                     self.get_logger().info(
                         f"Slip stopped: "
                         f"{self.sensor_names[i]} | "
+                        f"Force "
+                        f"{measured_force:.2f} N | "
                         f"Slip: "
                         f"{slip_magnitude:.1f}"
                     )
@@ -530,10 +537,6 @@ class GraspControlNode(Node):
                     previous_target = (
                         self.target_force[i]
                     )
-
-
-
-                    # IMPORTANT
 
 
                     # The current measured force is
@@ -573,10 +576,10 @@ class GraspControlNode(Node):
                         self.get_logger().info(
                             f"Increasing "
                             f"{self.sensor_names[i]} "
-                            f"target force: "
-                            f"{previous_target:.1f} "
+                            f"Target force: "
+                            f"{previous_target:.1f} N "
                             f"-> "
-                            f"{self.target_force[i]:.1f}"
+                            f"{self.target_force[i]:.1f} N"
                         )
 
 
@@ -615,10 +618,6 @@ class GraspControlNode(Node):
                     )
 
 
-                    # Never reduce below the
-                    # force that originally
-                    # established contact.
-
                     minimum_target = (
                         self.contact_reference_force[i]
                     )
@@ -645,9 +644,9 @@ class GraspControlNode(Node):
                             f"Reducing "
                             f"{self.sensor_names[i]} "
                             f"target force: "
-                            f"{previous_target:.1f} "
+                            f"{previous_target:.1f} N "
                             f"-> "
-                            f"{self.target_force[i]:.1f}"
+                            f"{self.target_force[i]:.1f} N"
                         )
 
 
