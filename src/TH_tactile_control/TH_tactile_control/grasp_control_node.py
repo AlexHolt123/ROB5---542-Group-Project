@@ -480,7 +480,7 @@ class GraspControlNode(Node):
 
                         candidate_minimum = min(candidate_minimum, self.max_target_force)
 
-                        self.learned_min_force[i] = max(self.learned_min_force, candidate_minimum)
+                        self.learned_min_force[i] = max(self.learned_min_force[i], candidate_minimum)
 
                         if (self.learned_min_force[i] > previous_minimum):
 
