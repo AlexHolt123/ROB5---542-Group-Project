@@ -415,7 +415,7 @@ class GraspControlNode(Node):
                     f"{measured_force:.2f} N | "
                     f"Target force: "
                     f"{self.target_force[i]:.2f} N"
-                    f"Learned minimun "
+                    f"Learned minimum "
                     f"{self.learned_min_force[i]:.2f} N"
                 )
 
@@ -661,7 +661,7 @@ class GraspControlNode(Node):
                         self.get_logger().info(
                             f"Reducing "
                             f"{self.sensor_names[i]} "
-                            f"target force: "
+                            f"Target force: "
                             f"{previous_target:.1f} N "
                             f"-> "
                             f"{self.target_force[i]:.1f} N | "
