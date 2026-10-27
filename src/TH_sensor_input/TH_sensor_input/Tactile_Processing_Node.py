@@ -137,7 +137,7 @@ class TactileProcessingNode(Node):
         # Check Message Size
 
 
-        if len(msg.data) != 12:
+        if len(msg.data) != 10:
 
             self.get_logger().warning(
                 f"Expected 12 sensor values, "
