@@ -81,56 +81,79 @@ def read_mcp3208(channel, chip_select):
     )
 
 
-# ============================================================
-# REAL HARDWARE SENSOR VALUES
-# ============================================================
+
+# Hardware Sensor Values
+
 
 def get_hardware_sensor_values():
 
-    # Read the two sensors currently connected.
 
-    piezo_index = read_mcp3208(
-        PIEZO_CHANNEL,
+    piezo_thumb = read_mcp3208(
+        1,
         CS_PIEZO
     )
 
-    fsr_index = read_mcp3208(
-        FSR_CHANNEL,
+    piezo_index = read_mcp3208(
+        2,
+        CS_PIEZO
+    )
+
+    piezo_middle = read_mcp3208(
+        3,
+        CS_PIEZO
+    )
+
+    piezo_ring = read_mcp3208(
+        4,
+        CS_PIEZO
+    )
+
+    piezo_pinky = read_mcp3208(
+        5,
+        CS_PIEZO
+    )
+
+    fsr_thumb = read_mcp3208(
+        1,
         CS_FSR
     )
 
+    fsr_index = read_mcp3208(
+        2,
+        CS_FSR
+    )
 
-    # Keep the complete 12-sensor structure.
-    #
-    # 0  ElecPalm
-    # 1  ElecThumb
-    # 2  ElecIndex
-    # 3  ElecMiddle
-    # 4  ElecRing
-    # 5  ElecPinky
-    #
-    # 6  ResisPalm
-    # 7  ResisThumb
-    # 8  ResisIndex
-    # 9  ResisMiddle
-    # 10 ResisRing
-    # 11 ResisPinky
+    fsr_middle = read_mcp3208(
+        3,
+        CS_FSR
+    )
+
+    fsr_ring = read_mcp3208(
+        4,
+        CS_FSR
+    )
+
+    fsr_pinky = read_mcp3208(
+        5,
+        CS_FSR
+    )
 
     sensor_values = [
-        0,
-        0,
-        piezo_index,
-        0,
-        0,
-        0,
 
-        0,
-        0,
+        piezo_thumb,
+        piezo_index,
+        piezo_middle,
+        piezo_ring,
+        piezo_pinky,
+
+        fsr_thumb,
         fsr_index,
-        0,
-        0,
-        0
+        fsr_middle,
+        fsr_ring,
+        fsr_pinky
+
     ]
+
 
     return sensor_values
 

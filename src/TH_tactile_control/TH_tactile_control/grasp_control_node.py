@@ -88,7 +88,6 @@ class GraspControlNode(Node):
         # 5 Pinky
 
         self.sensor_names = [
-            "Palm",
             "Thumb",
             "Index",
             "Middle",
@@ -111,7 +110,6 @@ class GraspControlNode(Node):
             False,
             False,
             False,
-            False,
             False
         ]
 
@@ -123,13 +121,11 @@ class GraspControlNode(Node):
             False,
             False,
             False,
-            False,
             False
         ]
 
 
         self.target_force = [
-            0.0,
             0.0,
             0.0,
             0.0,
@@ -146,7 +142,6 @@ class GraspControlNode(Node):
             0.0,
             0.0,
             0.0,
-            0.0,
             0.0
         ]
 
@@ -157,14 +152,12 @@ class GraspControlNode(Node):
             0.0,
             0.0,
             0.0,
-            0.0,
             0.0
         ]
 
         #Minimum force Search State
 
         self.searching_minimum = [
-            False,
             False,
             False,
             False,
@@ -180,7 +173,6 @@ class GraspControlNode(Node):
             0.0,
             0.0,
             0.0,
-            0.0,
             0.0
         ]
 
@@ -190,13 +182,11 @@ class GraspControlNode(Node):
             0.0,
             0.0,
             0.0,
-            0.0,
             0.0
         ]
 
 
         self.last_slip_time = [
-            0.0,
             0.0,
             0.0,
             0.0,
@@ -282,10 +272,10 @@ class GraspControlNode(Node):
 
     def force_callback(self, msg):
 
-        if len(msg.data) != 6:
+        if len(msg.data) != 5:
 
             self.get_logger().warning(
-                f"Expected 6 force values, "
+                f"Expected 5 force values, "
                 f"received {len(msg.data)}"
             )
 
@@ -303,10 +293,10 @@ class GraspControlNode(Node):
 
     def slip_callback(self, msg):
 
-        if len(msg.data) != 6:
+        if len(msg.data) != 5:
 
             self.get_logger().warning(
-                f"Expected 6 slip values, "
+                f"Expected 5 slip values, "
                 f"received {len(msg.data)}"
             )
 
@@ -345,7 +335,7 @@ class GraspControlNode(Node):
         # Process all Sensor Regions 
 
 
-        for i in range(6):
+        for i in range(5):
 
             measured_force = (
                 self.latest_force[i]
@@ -394,11 +384,7 @@ class GraspControlNode(Node):
 
                 self.learned_min_force[i] = (reference_force)
 
-                if i > 0:
-
-                    self.target_force[i] = (
-                        reference_force
-                    )
+                self.target_force[i] = (reference_force)
 
                 self.searching_minimum[i] = False
 
@@ -551,10 +537,7 @@ class GraspControlNode(Node):
             # Increase Target Force
 
 
-            if (
-                i > 0
-                and self.slip_detected[i]
-            ):
+            if self.slip_detected[i]:
 
                 time_since_increase = (
                     current_time

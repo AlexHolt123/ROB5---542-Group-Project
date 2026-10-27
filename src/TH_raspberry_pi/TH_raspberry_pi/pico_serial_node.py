@@ -102,7 +102,7 @@ class PicoSerialNode(Node):
 
         parts = line.split(",")
 
-        if len(parts) != 14: 
+        if len(parts) != 12: 
             return
 
         if parts[0].upper() != "DATA":
@@ -112,7 +112,7 @@ class PicoSerialNode(Node):
 
             sequence_number = int(parts[1])
 
-            sensor_values = [int(value) for value in parts [2:14]]
+            sensor_values = [int(value) for value in parts [2:]]
 
         except ValueError:
             return

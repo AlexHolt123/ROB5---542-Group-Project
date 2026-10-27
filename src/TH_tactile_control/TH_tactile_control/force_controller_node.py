@@ -16,7 +16,6 @@ class ForceControllerNode(Node):
         #Finger Order
 
         self.sensor_names = [
-            "Palm",
             "Thumb",
             "Index",
             "Middle",
@@ -133,10 +132,10 @@ class ForceControllerNode(Node):
 
     def target_callback(self, msg):
 
-        if len(msg.data) != 6:
+        if len(msg.data) != 5:
 
             self.get_logger().warning(
-                f"Expected 6 target force values, "
+                f"Expected 5 target force values, "
                 f"received {len(msg.data)}"
             )
 
@@ -159,10 +158,10 @@ class ForceControllerNode(Node):
 
     def force_callback(self, msg):
 
-        if len(msg.data) != 6:
+        if len(msg.data) != 5:
 
             self.get_logger().warning(
-                f"Expected 6 measured force values, "
+                f"Expected 5 measured force values, "
                 f"received {len(msg.data)}"
             )
 
@@ -252,7 +251,7 @@ class ForceControllerNode(Node):
         #Force Control
 
 
-        for i in range(6):
+        for i in range(5):
 
             target_force = (
                 self.latest_target_force[i]
@@ -261,16 +260,6 @@ class ForceControllerNode(Node):
             measured_force = (
                 self.latest_measured_force[i]
             )
-
-            #Palm
-
-            if i == 0:
-
-                self.force_error[i] = 0.0
-
-                self.actuator_command[i] = 0.0
-
-                continue
 
             #No Active Grasp
 
@@ -338,7 +327,7 @@ class ForceControllerNode(Node):
                 current_time
             )
 
-            index = 2
+            index = 1
 
 
             target = (
