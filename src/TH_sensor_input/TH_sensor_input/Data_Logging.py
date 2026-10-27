@@ -13,7 +13,7 @@ class DataLogger:
 
     def __init__(self):
 
-        #Her laver vi vores Log Directory
+        #Log Directory
 
         self.log_directory = Path("logs")
 
@@ -27,7 +27,7 @@ class DataLogger:
 
                 #self.file_path = (self.log_directory / f"sensor_log_{timestamp}.csv")
 
-        #Sensor Grupper
+        #Sensor Groups
 
         self.all_sensors = []
         self.piezo_sensors = []
@@ -56,7 +56,7 @@ class DataLogger:
 
         header = ["Time_s"]
 
-        #Raw værdier fra alle 12 sensor
+        #Raw Values from All 10 Sensors
 
         for sensor_name in self.all_sensors:
 
@@ -86,7 +86,7 @@ class DataLogger:
         row = [timestamp]
 
 
-        #Raw værider
+        #Raw values
 
         for sensor_name in self.all_sensors:
 
@@ -109,7 +109,6 @@ class DataLogger:
 
         self.sample_counter += 1
 
-        #Dont flush disk hver gang du runner 
 
         if self.sample_counter >= 100:
 

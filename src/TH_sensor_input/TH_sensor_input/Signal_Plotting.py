@@ -15,7 +15,7 @@ class SignalPlotter:
 
         self.buffer_size = int(sample_rate * window_seconds)
 
-        #Gruppering af Senser typerne
+        #Sensor Types
 
         self.piezo_sensors = []
         self.resistive_sensors = []
@@ -48,7 +48,7 @@ class SignalPlotter:
             self.slip_buffers[sensor_name] = deque(maxlen = self.buffer_size)
 
 
-        #Her laver vi vores plot
+        #Plotting
 
         plt.ion()
 
@@ -77,6 +77,7 @@ class SignalPlotter:
 
         self.piezo_raw_axis.legend(loc = "upper right")
 
+
         #Slip Magnitude
 
 
@@ -96,7 +97,9 @@ class SignalPlotter:
 
         self.slip_axis.legend(loc = "upper right")
 
+
         #Resistive Raw Signal
+        
 
         self.resistive_lines = {}
 

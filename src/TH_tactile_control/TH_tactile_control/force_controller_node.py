@@ -53,13 +53,11 @@ class ForceControllerNode(Node):
             0.0,
             0.0,
             0.0,
-            0.0,
             0.0
         ]
 
 
         self.actuator_command = [
-            0.0,
             0.0,
             0.0,
             0.0,
@@ -234,7 +232,6 @@ class ForceControllerNode(Node):
         ):
 
             self.actuator_command = [
-                0.0,
                 0.0,
                 0.0,
                 0.0,

@@ -60,7 +60,7 @@ class PicoSerialNode(Node):
 
         self.previous_sequence = None
 
-        #Timer, dette tjekker USB buffer hvert 1 ms
+        #Timer
 
         self.timer = self.create_timer(
             0.001,

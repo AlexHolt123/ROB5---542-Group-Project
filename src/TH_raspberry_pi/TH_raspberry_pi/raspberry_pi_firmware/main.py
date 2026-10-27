@@ -4,9 +4,8 @@ import time
 from machine import Pin, SPI
 
 
-# ============================================================
-# CONFIGURATION
-# ============================================================
+
+# Configuration
 
 SAMPLE_RATE_HZ = 500
 SAMPLE_PERIOD_US = int(1_000_000 / SAMPLE_RATE_HZ)
@@ -15,10 +14,7 @@ SAMPLE_PERIOD_US = int(1_000_000 / SAMPLE_RATE_HZ)
 PIEZO_CHANNEL = 2
 FSR_CHANNEL = 2
 
-
-# ============================================================
-# SPI SETUP
-# ============================================================
+# SPI Setup
 
 spi = SPI(
     0,
@@ -30,10 +26,7 @@ spi = SPI(
     miso=Pin(16)
 )
 
-
-# ============================================================
-# CHIP SELECTS
-# ============================================================
+# Chip Selects
 
 CS_FSR = Pin(
     17,
@@ -47,10 +40,7 @@ CS_PIEZO = Pin(
     value=1
 )
 
-
-# ============================================================
-# MCP3208 READ
-# ============================================================
+# MCP3208 Read
 
 def read_mcp3208(channel, chip_select):
 
@@ -80,10 +70,7 @@ def read_mcp3208(channel, chip_select):
         | rx[2]
     )
 
-
-
 # Hardware Sensor Values
-
 
 def get_hardware_sensor_values():
 
@@ -158,9 +145,7 @@ def get_hardware_sensor_values():
     return sensor_values
 
 
-# ============================================================
-# MAIN LOOP
-# ============================================================
+# Main Loop
 
 sequence_number = 0
 
@@ -176,19 +161,14 @@ while True:
         next_sample_time
     ) >= 0:
 
-        # ----------------------------------------------------
-        # REAL SENSOR ACQUISITION
-        # ----------------------------------------------------
-
+        # Real Sensor Acquisition
+        
         sensor_values = (
             get_hardware_sensor_values()
         )
 
-
-        # ----------------------------------------------------
-        # CREATE USB PACKET
-        # ----------------------------------------------------
-
+        # Create USB Packet
+        
         packet = (
             "DATA,"
             + str(sequence_number)
@@ -199,26 +179,17 @@ while True:
             )
             + "\n"
         )
-
-
-        # ----------------------------------------------------
-        # SEND OVER USB
-        # ----------------------------------------------------
-
+        
+        # Send Over USB
+    
         sys.stdout.write(packet)
 
-
-        # ----------------------------------------------------
-        # UPDATE SEQUENCE NUMBER
-        # ----------------------------------------------------
-
+        # Update Sequence Number
+        
         sequence_number += 1
 
-
-        # ----------------------------------------------------
-        # NEXT SAMPLE
-        # ----------------------------------------------------
-
+        # Next Sample
+        
         next_sample_time = time.ticks_add(
             next_sample_time,
             SAMPLE_PERIOD_US

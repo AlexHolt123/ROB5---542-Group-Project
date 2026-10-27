@@ -19,12 +19,6 @@ class GraspControlNode(Node):
 
         # Contact detection thresholds and state.
 
-        # TEMPORARY ADC units.
-
-        # Current simulation:
-        # no contact ≈ 300
-        # contact    ≈ 1300
-
         self.contact_on_threshold = 0.8
         self.contact_off_threshold = 0.4
 
@@ -42,11 +36,6 @@ class GraspControlNode(Node):
 
         # Target force limits and adjustment steps.
 
-        # TEMPORARY ADC units.
-
-        # Later these values will be expressed
-        # in Newtons after FSR calibration.
-
         self.force_increment = 0.25
 
         self.force_decrement = 0.1
@@ -58,17 +47,13 @@ class GraspControlNode(Node):
 
         # Cooldowns prevent noisy sensor readings from causing rapid changes.
 
-        # During slip, target force can increase
-        # once every 0.5 seconds.
 
         self.increase_cooldown = 0.50
-
 
         # After slip stops, wait before trying
         # to reduce the target force again.
 
         self.release_delay = 1.0
-
 
         # Target force can decrease once every
         # 0.5 seconds.
@@ -77,15 +62,6 @@ class GraspControlNode(Node):
 
 
         # Sensor order shared by incoming tactile arrays and outgoing commands.
-
-        # Index in all tactile arrays:
-
-        # 0 Palm
-        # 1 Thumb
-        # 2 Index
-        # 3 Middle
-        # 4 Ring
-        # 5 Pinky
 
         self.sensor_names = [
             "Thumb",

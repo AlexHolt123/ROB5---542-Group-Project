@@ -11,7 +11,7 @@ class SignalProcessing:
         self.sample_rate = sample_rate
         self.dt = 1.0 / sample_rate
 
-        #Her er vores filter cutoff, har lavet dem ud fra hvad Strahinja sagde.
+        #Filter Cutoff
         self.hp_cutoff = 10  # Hz
         self.lp_cutoff = 80  # Hz
         self.envelope_cutoff = 6  # Hz
@@ -131,7 +131,7 @@ class SignalProcessing:
                 "slip_magnitude": 0.0
             }
 
-        #High Pass Filteret
+        #High Pass Filter
 
         high_pass = (self.hp_alpha*(self.previous_hp[sensor_name] + raw_value - self.previous_input[sensor_name]))
 
@@ -139,19 +139,19 @@ class SignalProcessing:
         self.previous_hp[sensor_name] = high_pass
 
 
-        #Low Pass Filteret
+        #Low Pass Filter
 
         band_pass = (self.previous_lp[sensor_name] + self.lp_alpha *(high_pass - self.previous_lp[sensor_name]))
 
         self.previous_lp[sensor_name] = band_pass
 
 
-        #Her bestemmer vi de abselute værdier
+        #Abselute Values
 
         rectrified = abs(band_pass)
 
 
-        #Envelope Low Pass Filteret
+        #Envelope Low Pass Filter
 
         slip_magnitude = (self.envelope[sensor_name] + self.envelope_alpha * (rectrified - self.envelope[sensor_name]))
 
@@ -164,7 +164,7 @@ class SignalProcessing:
 
         }
 
-    def process_resistive(self, raw_value): #Dette er gjort kort da jeg ikke ved og vi skal have filter på eller hvordan?
+    def process_resistive(self, raw_value): 
 
         raw_value = float(raw_value)
 
