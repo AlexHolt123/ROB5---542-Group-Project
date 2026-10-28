@@ -409,16 +409,8 @@ class GraspControlNode(Node):
 
                 self.learned_min_force[i] = (0.0)
 
+                self.target_force[i] = 0.0
 
-                # No object means no requested
-                # gripping force.
-
-                if i > 0:
-
-                    self.target_force[i] = 0.0
-
-
-                continue
 
 
 
@@ -434,7 +426,7 @@ class GraspControlNode(Node):
 
                     self.slip_detected[i] = True
 
-                    if ( i > 0 and self.searching_minimum[i]):
+                    if self.searching_minimum[i]:
 
                         previous_minimum = (self.learned_min_force[i])
 
@@ -563,8 +555,7 @@ class GraspControlNode(Node):
 
 
             elif (
-                i > 0
-                and contact
+                contact
                 and not self.slip_detected[i]
             ):
 
