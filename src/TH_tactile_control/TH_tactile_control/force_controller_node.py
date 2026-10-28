@@ -324,35 +324,35 @@ class ForceControllerNode(Node):
                 current_time
             )
 
-            index = 1
+            for i in range(5):
 
 
-            target = (
-                self.latest_target_force[index]
-            )
-
-            measured = (
-                self.latest_measured_force[index]
-            )
-
-            error = (
-                self.force_error[index]
-            )
-
-            command = (
-                self.actuator_command[index]
-            )
-
-
-            if target > 0.0:
-
-                self.get_logger().info(
-                    f"Index | "
-                    f"Target: {target:.2f} N | "
-                    f"Measured: {measured:.2f} N | "
-                    f"Error: {error:+.2f} N | "
-                    f"Command: {command:+.2f}"
+                target = (
+                    self.latest_target_force[index]
                 )
+
+                measured = (
+                    self.latest_measured_force[index]
+                )
+
+                error = (
+                    self.force_error[index]
+                )
+
+                command = (
+                    self.actuator_command[index]
+                )
+
+
+                if target > 0.0:
+
+                    self.get_logger().info(
+                        f"Index | "
+                        f"Target: {target:.2f} N | "
+                        f"Measured: {measured:.2f} N | "
+                        f"Error: {error:+.2f} N | "
+                        f"Command: {command:+.2f}"
+                    )
 
     #Publish Outputs
 
