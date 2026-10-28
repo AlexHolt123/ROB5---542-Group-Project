@@ -140,7 +140,7 @@ class TactileProcessingNode(Node):
         if len(msg.data) != 10:
 
             self.get_logger().warning(
-                f"Expected 12 sensor values, "
+                f"Expected 10 sensor values, "
                 f"received {len(msg.data)}"
             )
 
@@ -238,20 +238,20 @@ class TactileProcessingNode(Node):
         # CSV Logging
 
 
-        self.logger.log(
-            elapsed_time,
-            processed
-        )
+        #self.logger.log(
+            #elapsed_time,
+            #processed
+        #)
 
 
 
         # Live Plotting
 
 
-        self.plotter.add_sample(
-            elapsed_time,
-            processed
-        )
+        #self.plotter.add_sample(
+            #elapsed_time,
+            #processed
+        #)
 
 
 
