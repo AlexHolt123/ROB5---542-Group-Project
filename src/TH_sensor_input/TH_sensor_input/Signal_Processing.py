@@ -32,7 +32,7 @@ class SignalProcessing:
 
         for sensor_id, sensor in SENSORS.items():
 
-            if sensor["type"] == "piezoresistive":
+            if sensor["type"] == "piezoelectric":
                 
                 sensor_name = sensor["name"]
 
@@ -173,7 +173,7 @@ class SignalProcessing:
         return {
             "raw": raw_value,
             "force_signal": force_newtons,
-            "force_newtown": force_newtons
+            "force_newton": force_newtons
         }
 
 
