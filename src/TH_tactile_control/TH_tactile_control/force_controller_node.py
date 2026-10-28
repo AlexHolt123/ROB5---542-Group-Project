@@ -328,26 +328,26 @@ class ForceControllerNode(Node):
 
 
                 target = (
-                    self.latest_target_force[index]
+                    self.latest_target_force[i]
                 )
 
                 measured = (
-                    self.latest_measured_force[index]
+                    self.latest_measured_force[i]
                 )
 
                 error = (
-                    self.force_error[index]
+                    self.force_error[i]
                 )
 
                 command = (
-                    self.actuator_command[index]
+                    self.actuator_command[i]
                 )
 
 
                 if target > 0.0:
 
                     self.get_logger().info(
-                        f"Index | "
+                        f"{self.sensor_names[i]} | "
                         f"Target: {target:.2f} N | "
                         f"Measured: {measured:.2f} N | "
                         f"Error: {error:+.2f} N | "
