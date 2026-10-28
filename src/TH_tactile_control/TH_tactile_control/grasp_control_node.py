@@ -411,6 +411,7 @@ class GraspControlNode(Node):
 
                 self.target_force[i] = 0.0
 
+                continue
 
 
 
