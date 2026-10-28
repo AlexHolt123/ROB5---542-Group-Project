@@ -473,7 +473,7 @@ class GraspControlNode(Node):
                             f"{contact_names}"
                         )
                 else:
-                        if (slipmagnitude <= self.slip_off_threshold):
+                        if (slip_magnitude <= self.slip_off_threshold):
                             self.slip_detected[
                                 slip_finger
                             ] = False
@@ -611,6 +611,10 @@ class GraspControlNode(Node):
                                     ) 
 
                                 time_since_slip = (
+                                    current_time - self.last_slip_time[force_finger]
+                                )
+
+                                time_since_decrease = (
                                     current_time - self.last_decrease_time[force_finger]
                                 )
 
