@@ -25,6 +25,7 @@ setup(
     },
     entry_points={
         'console_scripts': ['tactile_processing_node = TH_sensor_input.Tactile_Processing_Node:main',
+                            "tactile_plotting_node = TH_sensor_input.tactile_plotting_node:main",
         ],
     },
 )
