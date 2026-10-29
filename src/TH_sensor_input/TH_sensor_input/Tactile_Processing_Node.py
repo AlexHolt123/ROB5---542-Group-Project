@@ -238,10 +238,10 @@ class TactileProcessingNode(Node):
         # CSV Logging
 
 
-        #self.logger.log(
-            #elapsed_time,
-            #processed
-        #)
+        self.logger.log(
+            elapsed_time,
+            processed
+        )
 
 
 
