@@ -11,3 +11,4 @@ coverage/
 build/
 install/
 log/
+logs/sensor_log.csv
