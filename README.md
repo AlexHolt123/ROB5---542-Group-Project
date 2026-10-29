@@ -1298,7 +1298,7 @@ Status: Implemented And Tested
 
 ---
 
-# 30. Future Step 9B - Physical Actuator Interface
+# 30. Future Step - Physical Actuator Interface
 
 The remaining control layer is:
 
