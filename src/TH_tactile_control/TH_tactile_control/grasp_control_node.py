@@ -1,3 +1,4 @@
+# Adjusts commanded grasp force from contact, slip, and selected grasp mode.
 import rclpy
 
 from rclpy.node import Node
@@ -5,6 +6,7 @@ from rclpy.qos import qos_profile_sensor_data
 
 from std_msgs.msg import Float32MultiArray
 from std_msgs.msg import Int32MultiArray
+from std_msgs.msg import Int32
 
 
 class GraspControlNode(Node):
@@ -16,9 +18,7 @@ class GraspControlNode(Node):
         )
 
 
-
         # Controller Parameters
-   
 
         self.contact_on_threshold = 0.80
         self.contact_off_threshold = 0.40
@@ -37,9 +37,7 @@ class GraspControlNode(Node):
         self.decrease_cooldown = 0.50
 
 
-  
         # Finger Order
-  
 
         self.sensor_names = [
             "Thumb",
@@ -49,21 +47,48 @@ class GraspControlNode(Node):
             "Pinky"
         ]
 
-        # Neighbor Realtionships
 
-        self.neighbors = {
-            0: [0, 1],
-            1: [0, 1, 2],
-            2: [1, 2, 3],
-            3: [2, 3, 4],
-            4: [3, 4]
+        # Grasp Modes
+
+        # Mode 1:
+        # Cable pinch using Thumb and Index.
+        #
+        # Mode 2:
+        # Can grasp against the palm.
+        # All five fingers participate.
+        #
+        # Mode 3:
+        # Can grasp using fingertips only.
+        # All five fingers participate.
+
+        self.grasp_modes = {
+            1: {
+                "name": "Cable Pinch",
+                "active_fingers": [0, 1]
+            },
+
+            2: {
+                "name": "Can Palm Grasp",
+                "active_fingers": [0, 1, 2, 3, 4]
+            },
+
+            3: {
+                "name": "Can Fingertip Grasp",
+                "active_fingers": [0, 1, 2, 3, 4]
+            }
         }
+
+
+        # Default Grasp Mode
+
+        self.grasp_mode = 1
+
 
         # Latest Input Values
 
-
         self.latest_force = None
         self.latest_slip = None
+
 
         # Contact State
 
@@ -76,9 +101,7 @@ class GraspControlNode(Node):
         ]
 
 
-
         # Piezo Slip State
-
 
         self.slip_detected = [
             False,
@@ -89,8 +112,7 @@ class GraspControlNode(Node):
         ]
 
 
-   
-        # Force-Control Slip State
+        # Force Control Slip State
 
         self.control_slip_active = [
             False,
@@ -101,9 +123,7 @@ class GraspControlNode(Node):
         ]
 
 
-
         # Force State
-
 
         self.target_force = [
             0.0,
@@ -137,6 +157,7 @@ class GraspControlNode(Node):
             False
         ]
 
+
         # Timing Memory
 
         self.last_increase_time = [
@@ -164,9 +185,7 @@ class GraspControlNode(Node):
         ]
 
 
-
         # ROS2 Subscribers
-
 
         self.force_subscription = (
             self.create_subscription(
@@ -177,7 +196,6 @@ class GraspControlNode(Node):
             )
         )
 
-
         self.slip_subscription = (
             self.create_subscription(
                 Float32MultiArray,
@@ -187,8 +205,17 @@ class GraspControlNode(Node):
             )
         )
 
-        # ROS2 Publishers
+        self.grasp_mode_subscription = (
+            self.create_subscription(
+                Int32,
+                "/tactile/grasp_mode",
+                self.grasp_mode_callback,
+                10
+            )
+        )
 
+
+        # ROS2 Publishers
 
         self.target_force_publisher = (
             self.create_publisher(
@@ -198,7 +225,6 @@ class GraspControlNode(Node):
             )
         )
 
-
         self.slip_detected_publisher = (
             self.create_publisher(
                 Int32MultiArray,
@@ -207,8 +233,8 @@ class GraspControlNode(Node):
             )
         )
 
-        # Control Loop
 
+        # Control Loop
 
         self.control_timer = (
             self.create_timer(
@@ -219,14 +245,17 @@ class GraspControlNode(Node):
 
 
         self.get_logger().info(
-            "Adaptive neighbor-based "
-            "target-force (Newton) controller started."
+            "Adaptive grasp-mode target-force controller started."
+        )
+
+        self.get_logger().info(
+            f"Current grasp mode: "
+            f"{self.grasp_mode} - "
+            f"{self.grasp_modes[self.grasp_mode]['name']}"
         )
 
 
-
     # Force Callback
-
 
     def force_callback(self, msg):
 
@@ -239,15 +268,12 @@ class GraspControlNode(Node):
 
             return
 
-
         self.latest_force = list(
             msg.data
         )
 
 
-
     # Slip Callback
-
 
     def slip_callback(self, msg):
 
@@ -260,15 +286,115 @@ class GraspControlNode(Node):
 
             return
 
-
         self.latest_slip = list(
             msg.data
         )
 
 
+    # Grasp Mode Callback
+
+    def grasp_mode_callback(self, msg):
+
+        new_mode = int(
+            msg.data
+        )
+
+
+        if new_mode not in self.grasp_modes:
+
+            self.get_logger().warning(
+                f"Invalid grasp mode: {new_mode}"
+            )
+
+            return
+
+
+        if new_mode == self.grasp_mode:
+            return
+
+
+        previous_mode = (
+            self.grasp_mode
+        )
+
+
+        self.grasp_mode = (
+            new_mode
+        )
+
+
+        # Reset all adaptive states when changing grasp.
+
+        self.reset_grasp_state()
+
+
+        self.get_logger().info(
+            f"Grasp mode changed: "
+            f"{previous_mode} - "
+            f"{self.grasp_modes[previous_mode]['name']} "
+            f"-> "
+            f"{new_mode} - "
+            f"{self.grasp_modes[new_mode]['name']}"
+        )
+
+
+    # Reset Finger Force State
+
+    def reset_force_state(self, finger):
+
+        self.contact_detected[
+            finger
+        ] = False
+
+        self.control_slip_active[
+            finger
+        ] = False
+
+        self.searching_minimum[
+            finger
+        ] = False
+
+        self.contact_reference_force[
+            finger
+        ] = 0.0
+
+        self.learned_min_force[
+            finger
+        ] = 0.0
+
+        self.target_force[
+            finger
+        ] = 0.0
+
+
+    # Reset Complete Grasp State
+
+    def reset_grasp_state(self):
+
+        for finger in range(5):
+
+            self.reset_force_state(
+                finger
+            )
+
+            self.slip_detected[
+                finger
+            ] = False
+
+            self.last_increase_time[
+                finger
+            ] = 0.0
+
+            self.last_decrease_time[
+                finger
+            ] = 0.0
+
+            self.last_slip_time[
+                finger
+            ] = 0.0
+
 
     # Control Loop
-
 
     def control_loop(self):
 
@@ -286,17 +412,53 @@ class GraspControlNode(Node):
             / 1_000_000_000.0
         )
 
-        # Update Contact for All Fingers
-  
 
-        for i in range(5):
+        active_fingers = (
+            self.grasp_modes[
+                self.grasp_mode
+            ][
+                "active_fingers"
+            ]
+        )
+
+        grasp_name = (
+            self.grasp_modes[
+                self.grasp_mode
+            ][
+                "name"
+            ]
+        )
+
+
+        # Contact Detection
+
+        for finger in range(5):
+
+            # Inactive fingers are completely ignored.
+
+            if finger not in active_fingers:
+
+                self.reset_force_state(
+                    finger
+                )
+
+                self.slip_detected[
+                    finger
+                ] = False
+
+                continue
+
 
             measured_force = (
-                self.latest_force[i]
+                self.latest_force[
+                    finger
+                ]
             )
 
 
-            if self.contact_detected[i]:
+            if self.contact_detected[
+                finger
+            ]:
 
                 contact = (
                     measured_force
@@ -311,12 +473,18 @@ class GraspControlNode(Node):
                 )
 
 
+            # Contact Starts
+
             if (
                 contact
-                and not self.contact_detected[i]
+                and not self.contact_detected[
+                    finger
+                ]
             ):
 
-                self.contact_detected[i] = True
+                self.contact_detected[
+                    finger
+                ] = True
 
 
                 reference_force = min(
@@ -325,85 +493,85 @@ class GraspControlNode(Node):
                 )
 
 
-                self.contact_reference_force[i] = (
-                    reference_force
-                )
+                self.contact_reference_force[
+                    finger
+                ] = reference_force
+
+                self.learned_min_force[
+                    finger
+                ] = reference_force
+
+                self.target_force[
+                    finger
+                ] = reference_force
 
 
-                self.learned_min_force[i] = (
-                    reference_force
-                )
+                self.searching_minimum[
+                    finger
+                ] = False
 
+                self.control_slip_active[
+                    finger
+                ] = False
 
-                self.target_force[i] = (
-                    reference_force
-                )
-
-
-                self.searching_minimum[i] = False
-
-                self.control_slip_active[i] = False
-
-                self.last_slip_time[i] = (
-                    current_time
-                )
+                self.last_slip_time[
+                    finger
+                ] = current_time
 
 
                 self.get_logger().info(
                     f"Contact detected: "
-                    f"{self.sensor_names[i]} | "
+                    f"{self.sensor_names[finger]} | "
+                    f"Grasp: {grasp_name} | "
                     f"Measured force: "
                     f"{measured_force:.2f} N | "
                     f"Target force: "
-                    f"{self.target_force[i]:.2f} N | "
+                    f"{self.target_force[finger]:.2f} N | "
                     f"Learned minimum: "
-                    f"{self.learned_min_force[i]:.2f} N"
+                    f"{self.learned_min_force[finger]:.2f} N"
                 )
 
 
+            # Contact Lost
+
             elif not contact:
 
-                if self.contact_detected[i]:
+                if self.contact_detected[
+                    finger
+                ]:
 
                     self.get_logger().info(
                         f"Contact lost: "
-                        f"{self.sensor_names[i]} | "
+                        f"{self.sensor_names[finger]} | "
                         f"Measured: "
                         f"{measured_force:.2f} N"
                     )
 
 
-                self.contact_detected[i] = False
-
-                self.control_slip_active[i] = False
-
-                self.searching_minimum[i] = False
+                self.reset_force_state(
+                    finger
+                )
 
 
-                self.contact_reference_force[i] = 0.0
+        # Check For Active Grasp Contact
 
-                self.learned_min_force[i] = 0.0
+        any_active_contact = any(
+            self.contact_detected[
+                finger
+            ]
+            for finger
+            in active_fingers
+        )
 
-                self.target_force[i] = 0.0
 
-
-        # Update Piezo Slip States
-
+        # Slip Detection
 
         for slip_finger in range(5):
 
-            slip_magnitude = (
-                self.latest_slip[slip_finger]
-            )
+            # Ignore piezo sensors that are not
+            # part of the selected grasp.
 
-            linked_contacts = [
-                force_finger
-                for force_finger
-                in self.neighbors[slip_finger]
-                if self.contact_detected[force_finger]
-            ]
-
-            if not linked_contacts:
+            if slip_finger not in active_fingers:
 
                 self.slip_detected[
                     slip_finger
@@ -411,9 +579,31 @@ class GraspControlNode(Node):
 
                 continue
 
-            # Slip Start
 
-            if not self.slip_detected[slip_finger]:
+            # Ignore residual piezo signals if none
+            # of the active FSR sensors have contact.
+
+            if not any_active_contact:
+
+                self.slip_detected[
+                    slip_finger
+                ] = False
+
+                continue
+
+
+            slip_magnitude = (
+                self.latest_slip[
+                    slip_finger
+                ]
+            )
+
+
+            # Slip Starts
+
+            if not self.slip_detected[
+                slip_finger
+            ]:
 
                 if (
                     slip_magnitude
@@ -425,26 +615,16 @@ class GraspControlNode(Node):
                     ] = True
 
 
-                    contact_names = ", ".join(
-                        self.sensor_names[index]
-                        for index
-                        in linked_contacts
-                    )
-
-
                     self.get_logger().warning(
                         f"Slip sensor active: "
                         f"{self.sensor_names[slip_finger]} | "
+                        f"Grasp: {grasp_name} | "
                         f"Slip: "
-                        f"{slip_magnitude:.1f} | "
-                        f"Linked contact(s): "
-                        f"{contact_names}"
+                        f"{slip_magnitude:.1f}"
                     )
 
 
-
-            # Slip Stop
-
+            # Slip Stops
 
             else:
 
@@ -464,11 +644,34 @@ class GraspControlNode(Node):
                         f"Slip: "
                         f"{slip_magnitude:.1f}"
                     )
-       
-        # Adapt Force Targets
 
-        for force_finger in range(5):
 
+        # Grasp Level Slip State
+
+        active_slip_sources = [
+            finger
+            for finger
+            in active_fingers
+            if self.slip_detected[
+                finger
+            ]
+        ]
+
+
+        grasp_slip = (
+            len(
+                active_slip_sources
+            )
+            > 0
+        )
+
+
+        # Adaptive Force Control
+
+        for force_finger in active_fingers:
+
+            # Only fingers with FSR contact
+            # receive adaptive force targets.
 
             if not self.contact_detected[
                 force_finger
@@ -478,35 +681,17 @@ class GraspControlNode(Node):
 
 
             measured_force = (
-                self.latest_force[force_finger]
+                self.latest_force[
+                    force_finger
+                ]
             )
 
 
-          
-            # Find Relevant Slip Sources
-        
-
-            active_slip_sources = [
-                slip_finger
-                for slip_finger
-                in self.neighbors[force_finger]
-                if self.slip_detected[slip_finger]
-            ]
-
-
-            relevant_slip = (
-                len(active_slip_sources) > 0
-            )
-
-
-         
-            # New Slip Event for This Force Finger
-         
+            # New Slip Event
 
             if (
-                relevant_slip
-                and
-                not self.control_slip_active[
+                grasp_slip
+                and not self.control_slip_active[
                     force_finger
                 ]
             ):
@@ -516,9 +701,7 @@ class GraspControlNode(Node):
                 ] = True
 
 
-          
                 # Learn New Minimum
-       
 
                 if self.searching_minimum[
                     force_finger
@@ -578,8 +761,10 @@ class GraspControlNode(Node):
 
 
                 source_names = ", ".join(
-                    self.sensor_names[index]
-                    for index
+                    self.sensor_names[
+                        finger
+                    ]
+                    for finger
                     in active_slip_sources
                 )
 
@@ -587,6 +772,7 @@ class GraspControlNode(Node):
                 self.get_logger().warning(
                     f"Slip affecting "
                     f"{self.sensor_names[force_finger]} | "
+                    f"Grasp: {grasp_name} | "
                     f"Source(s): "
                     f"{source_names} | "
                     f"Measured force: "
@@ -596,16 +782,13 @@ class GraspControlNode(Node):
                 )
 
 
-            
-            # Slip Active -> Increase Target
-      
+            # Slip Active
 
-            if relevant_slip:
+            if grasp_slip:
 
                 self.control_slip_active[
                     force_finger
                 ] = True
-
 
                 self.last_slip_time[
                     force_finger
@@ -665,9 +848,7 @@ class GraspControlNode(Node):
                         )
 
 
-            
-            # No Slip -> Eventually Reduce Target
-            
+            # Slip Stopped
 
             else:
 
@@ -678,7 +859,6 @@ class GraspControlNode(Node):
                     self.control_slip_active[
                         force_finger
                     ] = False
-
 
                     self.last_slip_time[
                         force_finger
@@ -775,14 +955,11 @@ class GraspControlNode(Node):
                         )
 
 
-       
         # Publish Target Force
-      
 
         target_message = (
             Float32MultiArray()
         )
-
 
         target_message.data = [
             float(value)
@@ -790,20 +967,16 @@ class GraspControlNode(Node):
             in self.target_force
         ]
 
-
         self.target_force_publisher.publish(
             target_message
         )
 
 
-      
-        # Publish Raw Piezo Slip State
-   
+        # Publish Slip State
 
         slip_message = (
             Int32MultiArray()
         )
-
 
         slip_message.data = [
             1 if detected else 0
@@ -811,15 +984,12 @@ class GraspControlNode(Node):
             in self.slip_detected
         ]
 
-
         self.slip_detected_publisher.publish(
             slip_message
         )
 
 
-
-# Main
-
+# ROS2 Main
 
 def main(args=None):
 
@@ -840,10 +1010,8 @@ def main(args=None):
         node.destroy_node()
 
         if rclpy.ok():
-
             rclpy.shutdown()
 
 
 if __name__ == "__main__":
-
     main()
