@@ -54,11 +54,11 @@ class GraspControlNode(Node):
         # Cable pinch using Thumb and Index.
         #
         # Mode 2:
-        # Can grasp against the palm.
+        # Grasp against the palm.
         # All five fingers participate.
         #
         # Mode 3:
-        # Can grasp using fingertips only.
+        # Grasp using fingertips only.
         # All five fingers participate.
 
         self.grasp_modes = {
@@ -68,12 +68,12 @@ class GraspControlNode(Node):
             },
 
             2: {
-                "name": "Can Palm Grasp",
+                "name": "Palm Grasp",
                 "active_fingers": [0, 1, 2, 3, 4]
             },
 
             3: {
-                "name": "Can Fingertip Grasp",
+                "name": "Fingertip Grasp",
                 "active_fingers": [0, 1, 2, 3, 4]
             }
         }
