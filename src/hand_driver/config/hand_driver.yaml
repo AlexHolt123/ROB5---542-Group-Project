@@ -1,0 +1,34 @@
+# ORIGIN: NEW - written for ROB5.
+#   Values taken from the old project (andersbloch09/RoboticHand) are marked
+#   'FROM OLD PROJECT'. All other values are new.
+# Default parameters for hand_driver_node.
+# Start with: ros2 run hand_driver hand_driver_node --ros-args --params-file <this file>
+hand_driver_node:
+  ros__parameters:
+    sim: false
+    port: /dev/ttyUSB0    # FROM OLD PROJECT (controller.py PORT_USB)
+    baud: 9600            # FROM OLD PROJECT (controller.py BAUD_RATE). 57600 or 1000000 is much faster (set in Dynamixel Wizard first).
+    rate_hz: 20.0
+    read_effort: false
+    grasp_mode: 1         # Must match grasp_control_node's default (1 = Cable Pinch)
+
+    motor_ids:            # FROM OLD PROJECT (motor_config.py DEFAULT_CONFIG)
+      finger_0: 4         # Index
+      finger_1: 0         # Middle
+      finger_2: 5         # Ring
+      finger_3: 2         # Pinky
+      thumb_flexion: 1
+      thumb_abduction: 6
+      index_abduction: 3
+
+    # Tactile state machine (see tactile_digit.py)
+    approach_speed: 0.25        # normalized/s while searching for contact
+    force_speed: 0.50           # normalized/s at actuator_command = 1
+    max_goal_lead: 0.10         # anti wind-up
+    contact_loss_timeout: 0.30  # s
+    command_timeout: 0.25       # s
+    release_tolerance: 0.03
+    release_timeout: 2.0        # s
+    preshape_torque_nm: 0.25    # FROM OLD PROJECT (default in the old UI / _ensure_position_mode)
+    approach_torque_nm: 0.15
+    force_torque_nm: 0.40       # also used as the hard Current_Limit ceiling
