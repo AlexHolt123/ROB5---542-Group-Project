@@ -159,10 +159,15 @@ class HandDriverNode(Node):
         try:
             controller = Controller(n_motors=len(DIGITS), port=self.port,
                                     baud_rate=self.baud)
-        except SystemExit:
-            # The old Controller calls sys.exit() when something fails.
-            self._set_status(f"ERROR: could not open motors on {self.port}")
-            raise RuntimeError(f"Could not connect to Dynamixel motors on {self.port}")
+        except (SystemExit, Exception) as error:  # noqa: BLE001
+            # The old Controller calls sys.exit() when it finds no motors, and the
+            # Dynamixel SDK raises an exception when the port does not exist.
+            reason = "" if isinstance(error, SystemExit) else f" ({error})"
+            self._set_status(f"ERROR: could not open motors on {self.port}{reason}")
+            raise RuntimeError(
+                f"Could not connect to Dynamixel motors on {self.port}{reason}. "
+                f"Is the U2D2/USB cable plugged in and the 12 V supply on? "
+                f"Use motors:=sim to run without motors.") from None
         self.controller = controller
         missing = [d for d in DIGITS if self.motor_ids[d] not in controller.motors]
         if missing:
@@ -398,7 +403,13 @@ class HandDriverNode(Node):
 
 def main(args=None):
     rclpy.init(args=args)
-    node = HandDriverNode()
+    try:
+        node = HandDriverNode()
+    except RuntimeError as error:
+        # Startup problem (e.g. motors not connected): one clear line, no traceback.
+        rclpy.logging.get_logger("hand_driver_node").error(str(error))
+        rclpy.shutdown()
+        raise SystemExit(1)
     try:
         rclpy.spin(node)
     except (KeyboardInterrupt, ExternalShutdownException):
