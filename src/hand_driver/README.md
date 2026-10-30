@@ -16,7 +16,8 @@ the old project is wrapped in `>>> FROM OLD PROJECT` / `<<< END FROM OLD PROJECT
 | File | Origin |
 |---|---|
 | `hand_driver/legacy/*.py`, `legacy/DynamixelJSON/MX64.json` | **Copied from the old project, unchanged** except one import line in `controller.py` (marked `ROB5:`) |
-| `hand_driver/hand_driver_node.py` | **New**, with 5 marked blocks from the old project: motor names (`motion_editor_gui.py`), motor IDs (`motor_config.py`), Finger/Thumb setup (`hand.py`), motor setup (`calibrator.py`), position formula (`motion.py`), shutdown (`main.py`). `GRASP_MODES` is copied from our own `grasp_control_node.py` |
+| `hand_driver/hand_driver_node.py` | **New**, with marked blocks from the old project: motor IDs (`motor_config.py`), Finger/Thumb setup (`hand.py`), motor setup (`calibrator.py`), position formula (`motion.py`), shutdown (`main.py`) |
+| `hand_driver/hand_layout.py` | **New**. Shared motor names (marked block from `motion_editor_gui.py`), finger order and grasp modes (mirror of our own `grasp_control_node.py`). Used by the driver, the simulator and `hand_ui` |
 | `hand_driver/motors.py` | **New**, with 2 marked blocks: torque constants and Nm→current formula (`motor_MX_64.py`) |
 | `hand_driver/tactile_digit.py` | **New**. Uses the old 0 = open / 1 = closed convention, no copied code |
 | `hand_driver/tactile_sim_node.py` | **New** |
@@ -94,5 +95,5 @@ to recalibrate.
   50 ms, so the loop will run slower than `rate_hz` (a warning is logged).
   Changing the motor baud rate to 57600 or 1 000 000 in Dynamixel Wizard and
   setting `baud` accordingly fixes this.
-* The grasp mode lists in `hand_driver_node.GRASP_MODES` and
-  `grasp_control_node.grasp_modes` must stay the same.
+* The grasp modes exist in two places: `hand_layout.GRASP_MODES` and
+  `grasp_control_node.grasp_modes`. They must stay the same.

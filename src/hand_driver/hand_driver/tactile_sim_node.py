@@ -33,7 +33,7 @@ from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import JointState
 from std_msgs.msg import Empty, Float32MultiArray
 
-from hand_driver.hand_driver_node import TACTILE_DIGITS
+from hand_driver.hand_layout import TACTILE_DIGITS
 
 
 class TactileSimNode(Node):

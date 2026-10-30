@@ -2,7 +2,7 @@
 # ORIGIN: NEW
 #   Blocks based on the old project (andersbloch09/RoboticHand) are
 #   wrapped in ">>> FROM OLD PROJECT" / "<<< END FROM OLD PROJECT" comments.
-#   GRASP_MODES is copied from our own TH_tactile_control/grasp_control_node.py.
+#   Motor names and grasp modes are imported from hand_layout.py.
 #   Everything else in this file is new.
 # =============================================================================
 """ROS 2 node that owns the 7 Dynamixel motors of the hand.
@@ -25,7 +25,7 @@ Outputs
 
 Finger order in all [5] arrays: Thumb, Index, Middle, Ring, Pinky
 (same as TH_tactile_control).
-Motor order in all [7] arrays: see DIGITS below (same as the old motion editor).
+Motor order in all [7] arrays: see DIGITS in hand_layout.py.
 """
 
 import json
@@ -41,36 +41,15 @@ from rclpy.qos import QoSProfile, DurabilityPolicy, ReliabilityPolicy
 from sensor_msgs.msg import JointState
 from std_msgs.msg import Float32MultiArray, Int32, Int32MultiArray, String
 
+from hand_driver.hand_layout import DIGITS, FINGER_NAMES, GRASP_MODES, TACTILE_DIGITS
 from hand_driver.motors import SimMotor, set_goal_current
 from hand_driver.tactile_digit import (
-    DigitSettings, TactileDigit, STATE_NAMES, APPROACH, FORCE,
+    DigitSettings, TactileDigit, APPROACH, FORCE,
 )
 
 
-# >>> FROM OLD PROJECT: motion_editor_gui.py, KeyframeEditor.init_ui (digit_names)
-# Same names and order as the old motion editor sliders.
-DIGITS = [
-    "finger_0",         # Index flexion
-    "finger_1",         # Middle flexion
-    "finger_2",         # Ring flexion
-    "finger_3",         # Pinky flexion
-    "thumb_flexion",
-    "thumb_abduction",  # Position only, no force sensor
-    "index_abduction",  # Position only, no force sensor
-]
-# <<< END FROM OLD PROJECT
-
-# NEW: which motor each entry of the /tactile/* arrays drives.
-FINGER_NAMES = ["Thumb", "Index", "Middle", "Ring", "Pinky"]
-TACTILE_DIGITS = ["thumb_flexion", "finger_0", "finger_1", "finger_2", "finger_3"]
-
-# COPIED FROM OUR OWN TH_tactile_control/grasp_control_node.py (grasp_modes).
-# Active finger indices per grasp mode. Must be kept identical to that file.
-GRASP_MODES = {
-    1: [0, 1],            # Cable Pinch
-    2: [0, 1, 2, 3, 4],   # Palm Grasp
-    3: [0, 1, 2, 3, 4],   # Fingertip Grasp
-}
+# Motor names, finger order and grasp modes are shared with tactile_sim_node
+# and hand_ui, so they live in hand_layout.py.
 
 # >>> FROM OLD PROJECT: motor_config.py, MotorConfig.DEFAULT_CONFIG
 # Same IDs; keys renamed from "finger_0_flexion" to "finger_0" etc.
@@ -322,7 +301,7 @@ class HandDriverNode(Node):
         elif self.estopped:
             self.get_logger().warning(f"Ignoring '{command}' while in ESTOP")
         elif command == "close":
-            for i in GRASP_MODES[self.grasp_mode]:
+            for i in GRASP_MODES[self.grasp_mode]["active_fingers"]:
                 self.digits[i].close(measured[TACTILE_DIGITS[i]])
             self.get_logger().info(f"Closing {self._active_names()}")
         elif command == "open":
@@ -345,7 +324,7 @@ class HandDriverNode(Node):
         measured = self._read_positions()
 
         if not self.estopped:
-            active = GRASP_MODES[self.grasp_mode]
+            active = GRASP_MODES[self.grasp_mode]["active_fingers"]
             command_age = start - self.command_time
             goals, torques = {}, {}
             for i, (tactile, digit) in enumerate(zip(self.digits, TACTILE_DIGITS)):
@@ -396,7 +375,7 @@ class HandDriverNode(Node):
     # Helpers -------------------------------------------------------------
 
     def _active_names(self):
-        return [FINGER_NAMES[i] for i in GRASP_MODES[self.grasp_mode]]
+        return [FINGER_NAMES[i] for i in GRASP_MODES[self.grasp_mode]["active_fingers"]]
 
     def _set_status(self, text):
         self.get_logger().info(text)
@@ -434,7 +413,3 @@ def main(args=None):
 if __name__ == "__main__":
     main()
 
-
-# Keep STATE_NAMES importable from here for tools that only know this module.
-__all__ = ["HandDriverNode", "DIGITS", "TACTILE_DIGITS", "FINGER_NAMES",
-           "GRASP_MODES", "STATE_NAMES"]
