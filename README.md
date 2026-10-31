@@ -13,7 +13,7 @@ The current prototype combines:
 - Per-sensor startup noise-floor calibration
 - FSR ADC-to-Newton calibration
 - Contact and slip hysteresis
-- Neighbor-based slip-to-force coupling
+- Selectable grasp-mode slip-to-force coupling
 - Adaptive target-force control
 - Learned minimum gripping force
 - Proportional force-error control
@@ -23,7 +23,7 @@ The current prototype combines:
 
 The complete tactile acquisition and software control chain has been implemented and tested for all five fingers.
 
-The remaining hardware-dependent step is the physical actuator interface. The robotic hand actuators are not yet integrated, so `/tactile/actuator_command` is currently generated and validated in software but is not yet connected to the physical hand.
+Seven DYNAMIXEL MX-64 actuators have been selected for the robotic hand. They are available but are not yet mechanically integrated. `/tactile/actuator_command` is therefore still generated and validated in software but is not yet connected to the physical hand. The exact MX-64 communication variant, bus interface, actuator IDs, joint mapping and mechanical limits will be finalized during actuator integration.
 
 ---
 
@@ -46,9 +46,12 @@ The remaining hardware-dependent step is the physical actuator interface. The ro
 - FSR force conversion to Newtons
 - Contact detection
 - Slip hysteresis
-- Neighbor-based slip propagation
+- Three selectable grasp modes
+- Grasp-level slip response within the selected mode
+- Mode-dependent active-finger selection
+- Grasp-state reset when changing mode
 - Adaptive target-force increase and decrease
-- Learned minimum gripping force
+- Learned minimum gripping force per active force finger
 - Five-finger force-error controller
 - Output saturation and deadband
 - Input watchdog
@@ -56,14 +59,37 @@ The remaining hardware-dependent step is the physical actuator interface. The ro
 - Separate live-plotting process
 - End-to-end tactile processing at approximately 334 Hz
 
+## Current Grasp Modes
+
+```text
+1 = Cable Pinch
+    Active fingers: Thumb + Index
+
+2 = Can Palm Grasp
+    Active fingers: Thumb + Index + Middle + Ring + Pinky
+    Object is mechanically supported against the palm
+    No palm tactile sensors are used
+
+3 = Can Fingertip Grasp
+    Active fingers: Thumb + Index + Middle + Ring + Pinky
+    Object is held using the fingertips without palm contact
+```
+
+Modes 2 and 3 currently use the same tactile-force coupling. They remain separate because the actuator posture, joint targets, force limits or other parameters may differ once the physical hand is integrated.
+
 ## Pending Hardware Work
 
-- Install and characterize the robotic hand actuators
+- Mechanically assemble the robotic hand
+- Integrate 7 × DYNAMIXEL MX-64 actuators
+- Identify exact MX-64 communication variant and protocol configuration
+- Assign actuator IDs and actuator-to-joint mapping
+- Determine mechanical joint limits and safe operating limits
 - Implement the physical actuator interface
 - Close the physical force-feedback loop
 - Tune the force controller with the real actuators
+- Validate all three grasp modes on the physical hand
 - Determine validated mechanical safety limits
-- Perform final cable-manipulation experiments
+- Perform final cable and can grasp experiments
 
 ---
 
@@ -75,7 +101,7 @@ The current architecture is:
                   Tactile Hardware
 
       Piezoelectric Sensors       FSR Sensors
-          Thumb–Pinky            Thumb–Pinky
+          Thumb-Pinky            Thumb-Pinky
                │                      │
                └──────────┬───────────┘
                           │
@@ -109,30 +135,40 @@ The current architecture is:
                        5 values
              │            │
              └──────┬─────┘
-                    ▼
-             TH_tactile_control
-             grasp_control_node
                     │
-                    ▼
-          /tactile/target_force
-                 5 values
-                    │
-                    ▼
-           force_controller_node
-                    │
-           ┌────────┴────────┐
-           ▼                 ▼
- /tactile/force_error   /tactile/actuator_command
-       5 values                  5 values
-                                     │
-                                     ▼
-                         Future Actuator Interface
-                                     │
-                                     ▼
-                               Robotic Hand
+                    │     /tactile/grasp_mode
+                    │       Int32: 1, 2 or 3
+                    │              │
+                    └──────┬───────┘
+                           ▼
+                  TH_tactile_control
+                  grasp_control_node
+                           │
+                           ▼
+                /tactile/target_force
+                       5 values
+                           │
+                           ▼
+                  force_controller_node
+                           │
+                  ┌────────┴────────┐
+                  ▼                 ▼
+        /tactile/force_error   /tactile/actuator_command
+              5 values                  5 values
+                                            │
+                                            ▼
+                                  Future DYNAMIXEL Layer
+                                            │
+                                            ▼
+                                     7 × MX-64
+                                            │
+                                            ▼
+                                      Robotic Hand
 ```
 
-Live plotting is intentionally separated from this control-critical path:
+The five tactile force channels are intentionally kept separate from the seven physical actuators. The future actuator layer will translate grasp mode, finger force correction and hand kinematics into commands for the seven MX-64 actuators.
+
+Live plotting is intentionally separated from the control-critical path:
 
 ```text
 /tactile/raw
@@ -173,19 +209,11 @@ Responsibilities:
 - Check sequence numbers for packet loss
 - Publish raw tactile ADC values
 
-Subscribed topics:
-
-```text
-None
-```
-
-Published topics:
+Published topic:
 
 ```text
 /tactile/raw
 ```
-
----
 
 ## TH_sensor_input
 
@@ -236,11 +264,9 @@ Subscribed topics:
 
 The plotting node is optional and is not required for control.
 
----
-
 ## TH_tactile_control
 
-Responsible for adaptive gripping-force generation and software force control.
+Responsible for grasp-mode selection, adaptive gripping-force generation and software force control.
 
 Current nodes:
 
@@ -253,20 +279,24 @@ force_controller_node
 
 Responsibilities:
 
+- Receive the selected grasp mode
+- Enable only the fingers belonging to the selected grasp
 - Detect FSR contact using hysteresis
 - Detect piezoelectric slip using hysteresis
-- Propagate slip information to neighboring force fingers
-- Increase target force while relevant slip is active
+- Convert active slip into a grasp-level slip event
+- Increase target force for active fingers that currently have FSR contact
 - Reduce target force after slip stops
-- Learn a minimum stable gripping force
-- Reset force-state variables after contact loss
-- Publish the desired force for every finger
+- Learn a minimum stable gripping force independently for each active force finger
+- Reset inactive fingers
+- Reset the complete adaptive grasp state when the grasp mode changes
+- Publish desired force for all five tactile force channels
 
 Subscribed topics:
 
 ```text
 /tactile/force
 /tactile/slip_magnitude
+/tactile/grasp_mode
 ```
 
 Published topics:
@@ -883,11 +913,7 @@ A finger enters contact when:
 force >= 0.80 N
 ```
 
-Once contact is active, it remains active until:
-
-```text
-force <= approximately 0.40 N
-```
+Once contact is active, it remains active until the force falls below the OFF threshold.
 
 On new contact, the controller initializes:
 
@@ -908,151 +934,182 @@ learned_min_force
 target_force
 ```
 
-The piezo slip state is handled separately because a piezo sensor can legitimately affect a neighboring FSR contact.
+If a finger is not part of the currently selected grasp mode, its force state is also reset and it is ignored by the adaptive controller.
 
 ---
 
-# 19. Neighbor-Based Slip Coupling
+# 19. Selectable Grasp Modes
 
-The current controller no longer assumes that the piezoelectric slip sensor and active FSR must be on the same finger.
-
-This is important for cable manipulation. For example, a cable may be pinched between the Thumb and Index while the strongest slip signal occurs on one finger and the useful force measurement occurs on the other.
-
-The physical finger relationship is represented as a local chain:
+The previous generic grasp-mode coupling has been replaced by three explicit grasp modes selected through:
 
 ```text
-Thumb ↔ Index ↔ Middle ↔ Ring ↔ Pinky
+/tactile/grasp_mode
 ```
 
-The current neighbor map is:
-
-```python
-neighbors = {
-    0: [0, 1],
-    1: [0, 1, 2],
-    2: [1, 2, 3],
-    3: [2, 3, 4],
-    4: [3, 4]
-}
-```
-
-A piezo sensor can therefore influence its own force finger and its immediate neighbors.
-
-Examples:
+The topic uses:
 
 ```text
-Thumb piezo slip
--> Thumb and/or Index FSR contacts may react
+std_msgs/msg/Int32
 ```
+
+Current modes:
+
+| Mode | Name | Active Fingers | Intended Use |
+|---:|---|---|---|
+| 1 | Cable Pinch | Thumb, Index | Pick up or hold a cable between Thumb and Index |
+| 2 | Can Palm Grasp | Thumb, Index, Middle, Ring, Pinky | Wrap all five fingers around a can while the can is supported against the palm |
+| 3 | Can Fingertip Grasp | Thumb, Index, Middle, Ring, Pinky | Hold a can using the fingertips without palm contact |
+
+There are intentionally no palm tactile sensors. In Mode 2, palm contact is a mechanical design feature rather than a measured tactile channel.
+
+Mode 1 ignores Middle, Ring and Pinky tactile control inputs. Their adaptive force states are kept at zero.
+
+Modes 2 and 3 use all five tactile fingers. They currently share the same tactile adaptation logic but are retained as separate modes so that later actuator poses, force limits or other parameters can differ.
+
+The default startup mode is:
 
 ```text
-Index piezo slip
--> Thumb, Index and/or Middle FSR contacts may react
+1 = Cable Pinch
 ```
 
-```text
-Middle piezo slip
--> Index, Middle and/or Ring FSR contacts may react
+The future UI will publish the selected integer mode to `/tactile/grasp_mode`.
+
+Until the UI is available, the mode can be changed manually:
+
+```bash
+ros2 topic pub --once /tactile/grasp_mode std_msgs/msg/Int32 "{data: 1}"
+ros2 topic pub --once /tactile/grasp_mode std_msgs/msg/Int32 "{data: 2}"
+ros2 topic pub --once /tactile/grasp_mode std_msgs/msg/Int32 "{data: 3}"
 ```
-
-A target force is only changed if that FSR finger currently has physical contact.
-
-Therefore:
-
-```text
-Thumb piezo detects slip
-Index FSR has contact
-Thumb FSR has no contact
-```
-
-results in:
-
-```text
-Index target force increases
-Thumb target force remains 0
-```
-
-This behavior has been tested successfully across all five fingers.
 
 ---
 
-# 20. Slip State Versus Force-Control State
+# 20. Slip State Versus Grasp-Level Force Control
 
 Two different concepts are intentionally maintained.
 
 ## Per-Piezo Slip State
 
-`/tactile/slip_detected` describes which physical piezoelectric sensor currently detects slip.
+`/tactile/slip_detected` describes which active physical piezoelectric sensor currently detects slip.
 
 Example:
 
 ```text
-[1, 0, 0, 0, 0]
+[0, 1, 0, 0, 0]
 ```
 
-means the Thumb piezo sensor detects slip.
+means the Index piezo sensor currently detects slip.
 
-## Per-Force-Finger Relevant Slip
+Piezo channels outside the selected grasp mode are ignored and reported inactive by the grasp controller.
 
-Internally, every active force finger determines whether any piezo sensor in its neighbor list is currently reporting slip.
+## Grasp-Level Slip State
 
-For example, the Index force finger considers:
+For the selected grasp mode, the controller evaluates whether any active piezo sensor currently reports slip.
+
+Conceptually:
 
 ```text
-Thumb piezo
-Index piezo
-Middle piezo
+grasp_slip = any(active slip sensor in selected grasp)
 ```
 
-If any of these detect slip while the Index FSR is in contact, the Index target force may increase.
+If `grasp_slip` is active, every finger that:
 
-This prevents multiple active piezo sensors from applying multiple target increments during the same controller cycle. The force finger only needs a boolean answer to:
+1. belongs to the selected grasp mode, and
+2. currently has FSR contact
+
+is allowed to increase its own target force.
+
+### Mode 1 Example
 
 ```text
-"Is relevant local slip active?"
+Cable Pinch
+Active fingers: Thumb + Index
+
+Thumb piezo detects slip
+Index FSR has contact
+Thumb FSR has no contact
 ```
+
+Result:
+
+```text
+Index target increases
+Thumb target remains 0
+```
+
+### Mode 2 Or 3 Example
+
+```text
+Ring piezo detects slip
+Thumb, Index, Middle, Ring and Pinky all have FSR contact
+```
+
+Result:
+
+```text
+Thumb target  increases
+Index target  increases
+Middle target increases
+Ring target   increases
+Pinky target  increases
+```
+
+If only three of the five active fingers have FSR contact, only those three force targets increase.
 
 ---
 
 # 21. Three-Pass Grasp Controller
 
-The neighbor architecture is implemented using three logical passes.
+The grasp-mode architecture is implemented using three logical passes.
 
 ## Pass 1 - Contact State
 
-Update contact detection for all five FSR fingers first.
+The controller determines the active-finger list from the selected grasp mode.
 
-This ensures the controller knows which force channels are physically participating in the grasp before interpreting slip.
+For all five force channels:
+
+- active fingers use normal contact hysteresis
+- inactive fingers are reset and ignored
+
+This establishes which fingers are physically participating before slip is interpreted.
 
 ## Pass 2 - Piezo Slip State
 
-Update slip hysteresis for all five piezo sensors.
+Slip hysteresis is evaluated only for piezo sensors belonging to the selected grasp mode.
 
-A piezo slip signal is only kept active if at least one force contact exists in that piezo sensor's local neighbor set.
-
-This prevents residual piezo vibration after releasing an object from creating new target forces when no relevant contact exists.
+If none of the active FSR fingers has contact, active slip states are cleared. This prevents residual piezo vibration after object release from recreating target forces.
 
 ## Pass 3 - Force Adaptation
 
-For every force finger with active FSR contact:
+The controller creates one grasp-level slip state from the active piezo sensors.
 
-- find active slip sensors in its local neighbor set
-- increase target force if relevant slip exists
-- stop increasing when all relevant slip clears
-- later reduce target force toward the learned minimum
-- update the learned minimum if slip returns while searching downward
+For every active force finger with FSR contact:
 
-This structure separates:
+- increase target force while grasp-level slip is active
+- stop increasing when grasp-level slip clears
+- wait for the release delay
+- reduce target force toward that finger's learned minimum
+- update that finger's learned minimum if slip returns during downward search
+
+This separates:
 
 ```text
-Where slip is detected
+Which grasp is selected
 ```
 
 from:
 
 ```text
-Which fingers are physically applying force
+Where slip is sensed
 ```
+
+and from:
+
+```text
+Which fingers are actually carrying force
+```
+
+When the grasp mode changes, the complete adaptive grasp state is reset so learned values from one object or grasp cannot carry into another.
 
 ---
 
@@ -1094,7 +1151,7 @@ FSR Contact
 Initialize target force
     │
     ▼
-Relevant local slip?
+Grasp-level slip?
     │
    YES
     │
@@ -1143,11 +1200,11 @@ For every active force finger:
 learned_min_force
 ```
 
-stores the current estimate of the lowest stable gripping force for the present grasp.
+stores the current estimate of the lowest stable gripping force for that finger during the present grasp.
 
 The learned minimum belongs to the FSR/force finger, not to the piezo sensor that detected slip.
 
-Example:
+Example during Mode 1:
 
 ```text
 Index target is being reduced
@@ -1163,13 +1220,15 @@ Then the Index finger can learn:
 Index learned minimum = 1.70 N
 ```
 
-The Thumb learned minimum is not changed merely because the Thumb piezo detected the slip.
+The Thumb learned minimum is not changed unless the Thumb itself has active FSR contact and is also participating in the force adaptation.
+
+The same rule applies to the five-finger can grasps: each contacting finger learns from its own target force even though the slip event is shared at grasp level.
 
 The update is only performed when slip returns while that force finger is actively searching downward for the minimum stable force.
 
 Random slip while the controller is not reducing does not automatically redefine the minimum.
 
-On FSR contact loss, that finger's learned minimum is reset to zero so a new object starts a new learning process.
+On FSR contact loss, that finger's learned minimum is reset to zero. Changing grasp mode resets all learned minima and other adaptive grasp state.
 
 ---
 
@@ -1298,21 +1357,38 @@ Status: Implemented And Tested
 
 ---
 
-# 30. Future Step - Physical Actuator Interface
+# 30. Future Step 9B - DYNAMIXEL Actuator Interface
 
-The remaining control layer is:
+The actuator hardware selected for the robotic hand is:
+
+```text
+7 × DYNAMIXEL MX-64
+```
+
+The actuators are available but the hand is not yet mechanically assembled.
+
+The next physical control layer will be:
 
 ```text
 /tactile/actuator_command
           │
           ▼
-    Actuator Interface
+  DYNAMIXEL Actuator Node
+          │
+          ├── Selected Grasp Mode
+          ├── Joint / Actuator Mapping
+          ├── Direction Mapping
+          ├── Mechanical Limits
+          └── Safety Limits
           │
           ▼
-   Physical Actuator
+      DYNAMIXEL Bus
           │
           ▼
-      Finger Motion
+      7 × MX-64
+          │
+          ▼
+      Robotic Hand
           │
           ▼
      Contact Force
@@ -1323,23 +1399,32 @@ The remaining control layer is:
           └──────── feedback
 ```
 
-Before implementing this layer, the actual actuator system must be characterized.
+The current tactile controller publishes five normalized finger-force correction values, while the hand contains seven actuators. The future actuator layer must therefore perform the mapping from five tactile force channels to seven physical joints/actuators.
 
-Required information includes:
+Known actuator information:
 
-- actuator model
-- command interface
-- position, velocity, torque or current mode
-- valid command range
-- closing/opening direction convention
-- gear ratio
-- mechanical travel limits
-- available actuator feedback
-- safe current/torque/position limits
-- startup behavior
+- model family: DYNAMIXEL MX-64
+- quantity: 7
+- intended use: robotic-hand actuation
+
+Still to be confirmed during integration:
+
+- exact MX-64 variant
+- TTL or RS-485 communication interface
+- DYNAMIXEL protocol / firmware version
+- USB or controller interface used by the PC
+- actuator IDs
+- actuator-to-joint mapping
+- opening/closing direction of each actuator
+- joint zero positions
+- mechanical position limits
+- appropriate operating mode
+- available actuator feedback used by the ROS2 layer
+- safe position, torque/current and temperature limits
+- startup and shutdown behavior
 - emergency-stop behavior
 
-The normalized command must not be connected directly to unknown actuator hardware without this characterization.
+The normalized command must not be connected directly to the actuators until these properties and limits have been characterized.
 
 ---
 
@@ -1494,7 +1579,29 @@ Example:
 
 means the Index piezo sensor currently detects slip.
 
-The adaptive force controller may use this slip state to modify a neighboring active FSR finger.
+The grasp controller uses the active slip states to form a grasp-level slip event for the selected mode.
+
+---
+
+## /tactile/grasp_mode
+
+Type:
+
+```text
+std_msgs/msg/Int32
+```
+
+Values:
+
+```text
+1 = Cable Pinch
+2 = Can Palm Grasp
+3 = Can Fingertip Grasp
+```
+
+The topic selects which fingers participate in tactile grasp control. Changing the mode resets the adaptive grasp state.
+
+The future UI will publish this topic.
 
 ---
 
@@ -1795,6 +1902,14 @@ source install/setup.bash
 ros2 run TH_tactile_control grasp_control_node
 ```
 
+The controller starts in Mode 1 (`Cable Pinch`). Until the UI is implemented, change modes manually with:
+
+```bash
+ros2 topic pub --once /tactile/grasp_mode std_msgs/msg/Int32 "{data: 1}"
+ros2 topic pub --once /tactile/grasp_mode std_msgs/msg/Int32 "{data: 2}"
+ros2 topic pub --once /tactile/grasp_mode std_msgs/msg/Int32 "{data: 3}"
+```
+
 ## Terminal 4 - Force Controller
 
 ```bash
@@ -1867,6 +1982,12 @@ Inspect slip states:
 ros2 topic echo /tactile/slip_detected
 ```
 
+Inspect the selected grasp mode:
+
+```bash
+ros2 topic echo /tactile/grasp_mode
+```
+
 Inspect target forces:
 
 ```bash
@@ -1900,48 +2021,59 @@ Minor variation is normal.
 The intended complete physical loop is:
 
 ```text
+                  Grasp Mode Selection
+                           │
+                           ▼
+                Active Finger Selection
+                           │
+                           │
                  Piezoelectric Sensors
-                         │
-                         ▼
-              Corrected Slip Magnitude
-                         │
-                         ▼
-                 Slip Hysteresis
-                         │
-                         ▼
-               Neighbor Mapping
-                         │
-                         ▼
-              Adaptive Grasp Control
-                         │
-                         ▼
-                    Target Force
-                         │
-                         ▼
-                   Force Error
-                         │
-                         ▼
-                Force Controller
-                         │
-                         ▼
-              Normalized Command
-                         │
-                         ▼
-              Future Actuator Layer
-                         │
-                         ▼
-                    Robot Finger
-                         │
-                         ▼
-                     Object
-                         │
-                         ▼
-                        FSR
-                         │
-                         └──── Measured Force Feedback
+                           │
+                           ▼
+                Corrected Slip Magnitude
+                           │
+                           ▼
+                   Slip Hysteresis
+                           │
+                           ▼
+                  Grasp-Level Slip
+                           │
+                           ▼
+                Adaptive Grasp Control
+                           │
+                           ▼
+                      Target Force
+                           │
+                           ▼
+                     Force Error
+                           │
+                           ▼
+                  Force Controller
+                           │
+                           ▼
+                Normalized Command
+                           │
+                           ▼
+              Future DYNAMIXEL Layer
+                           │
+                           ▼
+                    7 × MX-64
+                           │
+                           ▼
+                      Robot Hand
+                           │
+                           ▼
+                        Object
+                           │
+                           ▼
+                          FSR
+                           │
+                           └──── Measured Force Feedback
 ```
 
 Everything through `Normalized Command` has been implemented and tested in software.
+
+The three grasp modes have also been tested using the tactile hardware and manual ROS2 mode selection.
 
 ---
 
@@ -1966,7 +2098,7 @@ TH_sensor_input / tactile_plotting_node
 
 ```text
 TH_tactile_control / grasp_control_node
-"What gripping force should each active finger request?"
+"Which grasp is active, which fingers participate, and what force should each contacting finger request?"
 ```
 
 ```text
@@ -1975,8 +2107,8 @@ TH_tactile_control / force_controller_node
 ```
 
 ```text
-Future actuator interface
-"How is the normalized correction converted into a physical actuator command?"
+Future DYNAMIXEL actuator interface
+"How are five tactile force corrections and the selected grasp converted into commands for seven MX-64 actuators?"
 ```
 
 Maintaining these boundaries makes the system easier to test, debug, tune and simulate.
@@ -2042,13 +2174,13 @@ The current 6 N target-force limit must not be interpreted as a certified safe-f
 
 # 43. Current Validation Summary
 
-The following behavior has been physically verified:
+The following behavior has been physically verified.
 
 ## Acquisition
 
 - all five piezo channels respond
 - all five FSR channels respond
-- CH1–CH5 mapping is correct on both ADCs
+- CH1-CH5 mapping is correct on both ADCs
 - raw data arrives in the correct 10-value order
 
 ## Processing
@@ -2062,12 +2194,17 @@ The following behavior has been physically verified:
 
 ## Grasp Control
 
-- same-finger slip can increase target force
-- neighboring-finger slip can increase an active force finger's target
+- Mode 1 activates only Thumb and Index
+- Mode 1 ignores Middle, Ring and Pinky control inputs
+- slip on Thumb or Index can increase whichever active pinch fingers currently have FSR contact
+- Mode 2 activates all five fingers for a palm-supported can grasp
+- Mode 3 activates all five fingers for a fingertip-only can grasp
+- grasp-level slip can increase all active fingers that currently have FSR contact
 - fingers without FSR contact do not receive target-force increases
-- all five fingers follow the same logic
-- contact loss resets the force finger's adaptive state
-- learned minimum force updates when slip returns during downward search
+- changing grasp mode resets the adaptive grasp state
+- contact loss resets the affected force finger's adaptive state
+- learned minimum force updates independently per force finger when slip returns during downward search
+- all three grasp modes have been tested successfully using manual ROS2 mode selection
 
 ## Force Control
 
@@ -2076,7 +2213,7 @@ The following behavior has been physically verified:
 - deadband behavior works
 - command saturation works
 - watchdog behavior works
-- all five channels are supported
+- all five tactile force channels are supported
 
 ---
 
@@ -2085,7 +2222,7 @@ The following behavior has been physically verified:
 ## Completed
 
 - [x] 10-sensor tactile architecture
-- [x] Palm sensors removed
+- [x] Palm tactile sensors removed by design
 - [x] Five piezoelectric sensors installed and tested
 - [x] Five FSR sensors installed and tested
 - [x] Dual MCP3208 acquisition
@@ -2093,7 +2230,7 @@ The following behavior has been physically verified:
 - [x] USB serial transport
 - [x] ROS2 Pico bridge
 - [x] `/tactile/raw` with 10 values
-- [x] Correct CH1–CH5 mapping
+- [x] Correct CH1-CH5 mapping
 - [x] Piezo high-pass filtering
 - [x] Piezo low-pass filtering
 - [x] Rectification
@@ -2108,12 +2245,17 @@ The following behavior has been physically verified:
 - [x] Processing remains approximately 334 Hz with plotting enabled
 - [x] Contact hysteresis
 - [x] Slip hysteresis
-- [x] Neighbor-based slip coupling
-- [x] Thumb ↔ Index ↔ Middle ↔ Ring ↔ Pinky relationship
-- [x] Cross-finger slip response validated
+- [x] `/tactile/grasp_mode` interface
+- [x] Mode 1 - Cable Pinch
+- [x] Mode 2 - Can Palm Grasp
+- [x] Mode 3 - Can Fingertip Grasp
+- [x] Mode-dependent active-finger selection
+- [x] Grasp-level slip response
+- [x] Grasp-state reset on mode change
+- [x] All three grasp modes validated with tactile hardware
 - [x] Adaptive target-force increase
 - [x] Adaptive target-force reduction
-- [x] Learned minimum force
+- [x] Per-finger learned minimum force
 - [x] Contact-loss reset behavior
 - [x] `/tactile/slip_detected`
 - [x] `/tactile/target_force`
@@ -2124,20 +2266,28 @@ The following behavior has been physically verified:
 - [x] `/tactile/force_error`
 - [x] `/tactile/actuator_command`
 - [x] Step 9A software force-control validation
+- [x] 7 × DYNAMIXEL MX-64 selected as hand actuators
 
 ## Remaining
 
 - [ ] Revalidate final slip thresholds after baseline subtraction
-- [ ] Install robotic hand actuators
-- [ ] Characterize actuator interface and limits
-- [ ] Implement Step 9B actuator interface
+- [ ] Mechanically assemble the robotic hand
+- [ ] Identify exact MX-64 variant and communication interface
+- [ ] Assign DYNAMIXEL actuator IDs
+- [ ] Map seven actuators to the hand joints
+- [ ] Determine actuator directions, zero positions and mechanical limits
+- [ ] Determine safe actuator operating limits
+- [ ] Implement Step 9B DYNAMIXEL actuator interface
+- [ ] Map five tactile force commands to seven actuators
 - [ ] Close physical force-feedback loop
 - [ ] Tune `Kp` with real actuator dynamics
 - [ ] Tune final force deadband
 - [ ] Determine safe physical grip-force limit
 - [ ] Consider individual FSR calibration for each finger
-- [ ] Validate different cable materials and diameters
-- [ ] Validate neighbor control during real cable manipulation
+- [ ] Validate Mode 1 with real cable manipulation
+- [ ] Validate Mode 2 with a palm-supported can
+- [ ] Validate Mode 3 with a fingertip-only can grasp
+- [ ] Implement the UI for grasp-mode selection
 - [ ] Add actuator-level safety handling
 - [ ] Add emergency-stop behavior
 - [ ] Add complete ROS2 launch file
@@ -2148,7 +2298,7 @@ The following behavior has been physically verified:
 
 # 45. Current Project State Summary
 
-The project has progressed from simulated tactile values to a working 10-sensor physical tactile system with adaptive software grasp control.
+The project has progressed from simulated tactile values to a working 10-sensor physical tactile system with selectable grasp modes and adaptive software force control.
 
 The operational chain is now:
 
@@ -2179,38 +2329,60 @@ The operational chain is now:
   Force [N]        Corrected Slip
         │                 │
         └────────┬────────┘
-                 ▼
-       Contact + Slip State
                  │
-                 ▼
-      Neighbor-Based Coupling
-                 │
-                 ▼
-       Adaptive Target Force
-                 │
-                 ▼
-      Learned Minimum Force
-                 │
-                 ▼
-           Force Error
-                 │
-                 ▼
-      Proportional Controller
-                 │
-                 ▼
-     Normalized Actuator Command
+                 │       Grasp Mode
+                 │        1 / 2 / 3
+                 │           │
+                 └─────┬─────┘
+                       ▼
+               Active Finger Set
+                       │
+                       ▼
+              Grasp-Level Slip
+                       │
+                       ▼
+             Adaptive Target Force
+                       │
+                       ▼
+          Per-Finger Learned Minimum
+                       │
+                       ▼
+                  Force Error
+                       │
+                       ▼
+           Proportional Controller
+                       │
+                       ▼
+          Normalized Actuator Command
 ```
 
-The primary remaining hardware dependency is:
+The three current grasp modes are:
+
+```text
+1 - Cable Pinch
+2 - Can Palm Grasp
+3 - Can Fingertip Grasp
+```
+
+The next hardware layer is now known to use:
+
+```text
+7 × DYNAMIXEL MX-64
+```
+
+The primary remaining dependency is integrating those seven actuators with the five-channel tactile force controller:
 
 ```text
 Normalized Actuator Command
             │
             ▼
-Physical Actuator Interface
+DYNAMIXEL Actuator Interface
             │
             ▼
-Robotic Hand Actuators
+7 × MX-64
+            │
+            ▼
+Robotic Hand
 ```
 
-Once the actuators are installed, the final physical closed-loop force-control stage can be implemented, tuned and validated.
+Once the hand is mechanically assembled and the exact DYNAMIXEL configuration, joint mapping and safety limits are known, Step 9B can be implemented and the complete physical closed-loop force controller can be tuned and validated.
