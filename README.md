@@ -1,4 +1,4 @@
-# Tactile Sensing and Adaptive Grasp Control System
+# Tactile Sensing And Adaptive Grasp Control System
 
 This project implements a ROS2-based tactile sensing and adaptive grasp-control system for a robotic hand intended for cable manipulation and other deformable linear object (DLO) tasks.
 
@@ -21,9 +21,9 @@ The current prototype combines:
 - CSV logging
 - Independent live plotting
 
-The complete tactile acquisition and software control chain has been implemented and tested for all five fingers.
+The complete tactile acquisition and software control chain has been implemented and tested for all five fingers. The repository also contains a simulated tactile source, a seven-motor hand driver, a PyQt5 user interface and a combined ROS2 launch file.
 
-Seven DYNAMIXEL MX-64 actuators have been selected for the robotic hand. They are available but are not yet mechanically integrated. `/tactile/actuator_command` is therefore still generated and validated in software but is not yet connected to the physical hand. The exact MX-64 communication variant, bus interface, actuator IDs, joint mapping and mechanical limits will be finalized during actuator integration.
+Seven DYNAMIXEL MX-64 actuators have been selected for the robotic hand and a ROS2 driver interface is now present. The driver supports simulation and a real-motor path, but the hand still requires final mechanical integration, actuator verification and safety validation. The exact MX-64 communication variant, bus interface, actuator IDs, joint mapping and mechanical limits must be confirmed before real operation.
 
 ---
 
@@ -58,6 +58,10 @@ Seven DYNAMIXEL MX-64 actuators have been selected for the robotic hand. They ar
 - CSV logging
 - Separate live-plotting process
 - End-to-end tactile processing at approximately 334 Hz
+- Simulated tactile sensors for development without physical hardware
+- Seven-motor simulated/real hand driver interface
+- PyQt5 grasp, preshape and sensor user interface
+- Combined `hand_bringup` launch file
 
 ## Current Grasp Modes
 
@@ -84,8 +88,8 @@ Modes 2 and 3 currently use the same tactile-force coupling. They remain separat
 - Identify exact MX-64 communication variant and protocol configuration
 - Assign actuator IDs and actuator-to-joint mapping
 - Determine mechanical joint limits and safe operating limits
-- Implement the physical actuator interface
-- Close the physical force-feedback loop
+- Validate the physical actuator interface
+- Close the physical force-feedback loop on the assembled hand
 - Tune the force controller with the real actuators
 - Validate all three grasp modes on the physical hand
 - Determine validated mechanical safety limits
@@ -157,7 +161,7 @@ The current architecture is:
               5 values                  5 values
                                             │
                                             ▼
-                                  Future DYNAMIXEL Layer
+                                  hand_driver_node
                                             │
                                             ▼
                                      7 × MX-64
@@ -166,7 +170,10 @@ The current architecture is:
                                       Robotic Hand
 ```
 
-The five tactile force channels are intentionally kept separate from the seven physical actuators. The future actuator layer will translate grasp mode, finger force correction and hand kinematics into commands for the seven MX-64 actuators.
+The five tactile force channels are intentionally kept separate from the seven
+physical actuators. `hand_driver_node` translates the five flexion commands
+into the current seven-motor hand layout while the two abduction motors follow
+the preshape.
 
 Live plotting is intentionally separated from the control-critical path:
 
@@ -189,7 +196,7 @@ This separation prevents plotting from reducing the tactile-processing frequency
 
 # 3. ROS2 Packages And Nodes
 
-The project currently contains three primary ROS2 packages.
+The project currently contains six primary ROS2 packages.
 
 ## TH_raspberry_pi
 
@@ -264,6 +271,91 @@ Subscribed topics:
 
 The plotting node is optional and is not required for control.
 
+## hand_driver
+
+The `hand_driver` package is the actuator layer between the five-channel
+force controller and the seven physical DYNAMIXEL motors.
+
+Current nodes:
+
+```text
+hand_driver_node
+tactile_sim_node
+```
+
+`hand_driver_node` accepts `/tactile/actuator_command`, `/tactile/target_force`
+and hand commands. With `sim:=true`, it runs without a motor bus and publishes
+simulated joint states. With `sim:=false`, it uses the configured DYNAMIXEL
+port, baud rate and motor IDs.
+
+`tactile_sim_node` replaces the Pico bridge and tactile-processing node during
+software-only testing. It derives force from simulated finger position and
+publishes the same `/tactile/force` and `/tactile/slip_magnitude` topics as the
+real tactile path.
+
+The five tactile fingers are ordered:
+
+```text
+Thumb, Index, Middle, Ring, Pinky
+```
+
+The seven motor positions are ordered:
+
+```text
+finger_0, finger_1, finger_2, finger_3,
+thumb_flexion, thumb_abduction, index_abduction
+```
+
+The two abduction motors follow the preshape because they have no corresponding
+tactile force channel.
+
+## hand_ui
+
+The optional PyQt5 interface communicates through ROS2 topics rather than
+opening the motors directly. It provides:
+
+- Grasp mode selection
+- Close, open, enable and emergency-stop commands
+- Per-finger force, target-force, error, command and slip state
+- Seven-motor preshape editing
+- Preshape save/load/playback
+- Live tactile plots
+- A simulated-slip control when simulated sensors are active
+
+The UI starts with:
+
+```bash
+ros2 run hand_ui hand_ui_node
+```
+
+Use `show_sim_tools:=false` when connecting to real sensors:
+
+```bash
+ros2 run hand_ui hand_ui_node --ros-args -p show_sim_tools:=false
+```
+
+## hand_bringup
+
+The `hand_bringup` package starts the complete system with one command. Its
+launch arguments are:
+
+| Argument | Values | Default | Effect |
+|---|---|---|---|
+| `sensors` | `sim` / `real` | `sim` | Simulated tactile node, or Pico bridge plus tactile processing |
+| `motors` | `sim` / `real` | `sim` | Simulated driver, or DYNAMIXEL driver |
+| `ui` | `true` / `false` | `true` | Start the PyQt5 interface |
+| `driver_params` | YAML path | package config | Parameters for `hand_driver_node` |
+
+Examples:
+
+```bash
+ros2 launch hand_bringup hand.launch.py
+ros2 launch hand_bringup hand.launch.py sensors:=real
+ros2 launch hand_bringup hand.launch.py sensors:=real motors:=real
+ros2 launch hand_bringup hand.launch.py ui:=false
+ros2 launch hand_bringup hand.launch.py --show-args
+```
+
 ## TH_tactile_control
 
 Responsible for grasp-mode selection, adaptive gripping-force generation and software force control.
@@ -315,7 +407,7 @@ Responsibilities:
 - Apply a force deadband
 - Saturate the command to `[-1, +1]`
 - Stop output when input data becomes stale
-- Publish normalized commands for the future actuator interface
+- Publish normalized commands for the hand actuator interface
 
 Subscribed topics:
 
@@ -1357,7 +1449,7 @@ Status: Implemented And Tested
 
 ---
 
-# 30. Future Step 9B - DYNAMIXEL Actuator Interface
+# 30. DYNAMIXEL Actuator Interface
 
 The actuator hardware selected for the robotic hand is:
 
@@ -1365,7 +1457,9 @@ The actuator hardware selected for the robotic hand is:
 7 × DYNAMIXEL MX-64
 ```
 
-The actuators are available but the hand is not yet mechanically assembled.
+The actuators are available and the ROS2 `hand_driver` package now provides a
+simulation path and a real-motor path. The hand is not yet fully mechanically
+assembled or validated.
 
 The next physical control layer will be:
 
@@ -1373,7 +1467,7 @@ The next physical control layer will be:
 /tactile/actuator_command
           │
           ▼
-  DYNAMIXEL Actuator Node
+  hand_driver_node
           │
           ├── Selected Grasp Mode
           ├── Joint / Actuator Mapping
@@ -1399,7 +1493,10 @@ The next physical control layer will be:
           └──────── feedback
 ```
 
-The current tactile controller publishes five normalized finger-force correction values, while the hand contains seven actuators. The future actuator layer must therefore perform the mapping from five tactile force channels to seven physical joints/actuators.
+The current tactile controller publishes five normalized finger-force correction
+values, while the hand contains seven actuators. `hand_driver_node` performs
+the current mapping from five tactile force channels to the five flexion
+motors. The two abduction motors follow the selected preshape.
 
 Known actuator information:
 
@@ -1407,14 +1504,14 @@ Known actuator information:
 - quantity: 7
 - intended use: robotic-hand actuation
 
-Still to be confirmed during integration:
+Still to be confirmed or validated during integration:
 
 - exact MX-64 variant
 - TTL or RS-485 communication interface
 - DYNAMIXEL protocol / firmware version
 - USB or controller interface used by the PC
-- actuator IDs
-- actuator-to-joint mapping
+- final actuator IDs
+- final actuator-to-joint mapping
 - opening/closing direction of each actuator
 - joint zero positions
 - mechanical position limits
@@ -1422,9 +1519,10 @@ Still to be confirmed during integration:
 - available actuator feedback used by the ROS2 layer
 - safe position, torque/current and temperature limits
 - startup and shutdown behavior
-- emergency-stop behavior
+- emergency-stop behavior on the physical bus
 
-The normalized command must not be connected directly to the actuators until these properties and limits have been characterized.
+The normalized command must not be used on an unsecured physical hand until
+these properties and limits have been characterized.
 
 ---
 
@@ -1761,6 +1859,8 @@ Useful packages:
 
 ```bash
 sudo apt install python3-serial
+sudo apt install python3-pyqt5 python3-pyqtgraph
+sudo apt install ros-jazzy-dynamixel-sdk
 sudo apt install micropython-mpremote
 ```
 
@@ -1871,64 +1971,91 @@ log/
 
 # 37. Running The Current System
 
-The complete software stack currently uses four required nodes plus one optional plotting node.
+The recommended way to start the complete system is the combined launch file.
+It starts the sensor source, tactile controller, hand driver and optional UI.
 
-## Terminal 1 - Pico Bridge
+## Full Simulation
 
 ```bash
 cd ~/Desktop/TactileHand/ROB5---542-Group-Project
 source /opt/ros/jazzy/setup.bash
 source install/setup.bash
-ros2 run TH_raspberry_pi pico_serial_node
+ros2 launch hand_bringup hand.launch.py
 ```
 
-## Terminal 2 - Tactile Processing
+The default launch uses `tactile_sim_node`, simulated motors and the PyQt5 UI.
+Press **Close hand** to begin a grasp and use **Simulate slip** to inject a
+temporary slip event.
+
+Run headless when no graphical display is available:
 
 ```bash
-cd ~/Desktop/TactileHand/ROB5---542-Group-Project
-source /opt/ros/jazzy/setup.bash
-source install/setup.bash
+ros2 launch hand_bringup hand.launch.py ui:=false
+```
+
+## Real Sensors, Simulated Motors
+
+Connect the Pico on `/dev/ttyACM0`, ensure that no other process is using the
+serial port, and run:
+
+```bash
+ros2 launch hand_bringup hand.launch.py sensors:=real motors:=sim
+```
+
+Do not touch the piezoelectric sensors during the first approximately 2.5
+seconds while idle-noise calibration runs.
+
+## Real Sensors And Real Motors
+
+Only use this configuration after checking the motor IDs, port, baud rate,
+mechanical limits and emergency-stop procedure:
+
+```bash
+ros2 launch hand_bringup hand.launch.py sensors:=real motors:=real
+```
+
+The default motor configuration is:
+
+```text
+port: /dev/ttyUSB0
+baud: 9600
+rate: 20 Hz
+```
+
+These values are stored in:
+
+```text
+src/hand_driver/config/hand_driver.yaml
+```
+
+## Running Individual Nodes
+
+The combined launch file is preferred, but each node can also be started
+separately after sourcing ROS2 and the workspace:
+
+```bash
+ros2 run hand_driver tactile_sim_node
+ros2 run hand_driver hand_driver_node --ros-args -p sim:=true
+ros2 run TH_tactile_control grasp_control_node
+ros2 run TH_tactile_control force_controller_node
+ros2 run hand_ui hand_ui_node
+```
+
+For the real tactile path, replace the simulated sensor with:
+
+```bash
+ros2 run TH_raspberry_pi pico_serial_node
 ros2 run TH_sensor_input tactile_processing_node
 ```
 
-Do not touch the piezoelectric sensors during the first approximately 2.5 seconds while idle-noise calibration runs.
-
-## Terminal 3 - Adaptive Grasp Controller
+The plotting node remains optional:
 
 ```bash
-cd ~/Desktop/TactileHand/ROB5---542-Group-Project
-source /opt/ros/jazzy/setup.bash
-source install/setup.bash
-ros2 run TH_tactile_control grasp_control_node
-```
-
-The controller starts in Mode 1 (`Cable Pinch`). Until the UI is implemented, change modes manually with:
-
-```bash
-ros2 topic pub --once /tactile/grasp_mode std_msgs/msg/Int32 "{data: 1}"
-ros2 topic pub --once /tactile/grasp_mode std_msgs/msg/Int32 "{data: 2}"
-ros2 topic pub --once /tactile/grasp_mode std_msgs/msg/Int32 "{data: 3}"
-```
-
-## Terminal 4 - Force Controller
-
-```bash
-cd ~/Desktop/TactileHand/ROB5---542-Group-Project
-source /opt/ros/jazzy/setup.bash
-source install/setup.bash
-ros2 run TH_tactile_control force_controller_node
-```
-
-## Terminal 5 - Optional Plotting
-
-```bash
-cd ~/Desktop/TactileHand/ROB5---542-Group-Project
-source /opt/ros/jazzy/setup.bash
-source install/setup.bash
 ros2 run TH_sensor_input tactile_plotting_node
 ```
 
-The plotting node is optional and should not change `/tactile/slip_magnitude` or `/tactile/force` from their approximately 334 Hz rate.
+The plotting node should not change `/tactile/slip_magnitude` or
+`/tactile/force` from their approximately 334 Hz processing rate.
 
 ---
 
@@ -2054,7 +2181,7 @@ The intended complete physical loop is:
                 Normalized Command
                            │
                            ▼
-              Future DYNAMIXEL Layer
+              hand_driver_node
                            │
                            ▼
                     7 × MX-64
@@ -2107,8 +2234,8 @@ TH_tactile_control / force_controller_node
 ```
 
 ```text
-Future DYNAMIXEL actuator interface
-"How are five tactile force corrections and the selected grasp converted into commands for seven MX-64 actuators?"
+hand_driver
+"How are five tactile force corrections and the selected grasp converted into commands for the seven-motor hand?"
 ```
 
 Maintaining these boundaries makes the system easier to test, debug, tune and simulate.
@@ -2277,8 +2404,8 @@ The following behavior has been physically verified.
 - [ ] Map seven actuators to the hand joints
 - [ ] Determine actuator directions, zero positions and mechanical limits
 - [ ] Determine safe actuator operating limits
-- [ ] Implement Step 9B DYNAMIXEL actuator interface
-- [ ] Map five tactile force commands to seven actuators
+- [x] Implement the initial Step 9B DYNAMIXEL actuator interface
+- [x] Map five tactile force commands to the five flexion actuators
 - [ ] Close physical force-feedback loop
 - [ ] Tune `Kp` with real actuator dynamics
 - [ ] Tune final force deadband
@@ -2287,10 +2414,10 @@ The following behavior has been physically verified.
 - [ ] Validate Mode 1 with real cable manipulation
 - [ ] Validate Mode 2 with a palm-supported can
 - [ ] Validate Mode 3 with a fingertip-only can grasp
-- [ ] Implement the UI for grasp-mode selection
-- [ ] Add actuator-level safety handling
-- [ ] Add emergency-stop behavior
-- [ ] Add complete ROS2 launch file
+- [x] Implement the UI for grasp-mode selection
+- [ ] Validate actuator-level safety handling
+- [ ] Validate emergency-stop behavior on hardware
+- [x] Add complete ROS2 launch file
 - [ ] Integrate simulation / Isaac Sim when required
 - [ ] Perform final system-level validation
 
@@ -2370,13 +2497,14 @@ The next hardware layer is now known to use:
 7 × DYNAMIXEL MX-64
 ```
 
-The primary remaining dependency is integrating those seven actuators with the five-channel tactile force controller:
+The primary remaining dependency is validating the physical seven-actuator
+integration with the five-channel tactile force controller:
 
 ```text
 Normalized Actuator Command
             │
             ▼
-DYNAMIXEL Actuator Interface
+hand_driver_node
             │
             ▼
 7 × MX-64
@@ -2385,4 +2513,6 @@ DYNAMIXEL Actuator Interface
 Robotic Hand
 ```
 
-Once the hand is mechanically assembled and the exact DYNAMIXEL configuration, joint mapping and safety limits are known, Step 9B can be implemented and the complete physical closed-loop force controller can be tuned and validated.
+Once the hand is mechanically assembled and the exact DYNAMIXEL
+configuration, joint mapping and safety limits are known, the complete
+physical closed-loop force controller can be tuned and validated.
