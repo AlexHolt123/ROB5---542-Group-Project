@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<!-- ORIGIN: NEW (standard ament_python template). -->
+<package format="3">
+  <name>hand_ui</name>
+  <version>0.1.0</version>
+  <description>
+    PyQt5 user interface for the ROB5 tactile hand. Reuses the motion editor
+    from andersbloch09/RoboticHand and adds live grasp and sensor views.
+  </description>
+  <maintainer email="ehagedornhansen@gmail.com">Elias</maintainer>
+  <license>Apache-2.0</license>
+
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>ament_index_python</exec_depend>
+  <exec_depend>hand_driver</exec_depend>
+  <exec_depend>python3-pyqt5</exec_depend>
+  <exec_depend>python3-pyqtgraph</exec_depend>
+
+  <test_depend>python3-pytest</test_depend>
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>
