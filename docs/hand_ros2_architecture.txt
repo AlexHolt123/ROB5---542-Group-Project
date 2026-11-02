@@ -1,0 +1,800 @@
+ROB5 TACTILE HAND
+How hand_bringup, hand_driver and hand_ui work
+================================================
+
+Purpose
+-------
+
+This document explains the ROS 2 structure of the ROB5 tactile hand project.
+It focuses on:
+
+  * hand_bringup: how the complete system is started;
+  * hand_driver: how commands become motor movement and how tactile states are
+    applied to the seven motors;
+  * hand_ui: how the Qt application displays the system and sends commands;
+  * the ROS 2 topics that connect the packages;
+  * the difference between simulation and real hardware.
+
+The important design principle is that the user interface does not directly
+control motors. The UI publishes ROS 2 messages. The driver owns the motors.
+The tactile-control nodes calculate target forces and actuator commands.
+This keeps hardware access in one place and allows the same control chain to
+be used with simulated or real sensors.
+
+
+1. ROS 2 concepts used by this project
+---------------------------------------
+
+A ROS 2 system is made from nodes that communicate through named interfaces.
+
+Node
+    A running process/component with a name, publishers, subscriptions,
+    timers, parameters and logging. Examples are hand_driver_node and
+    grasp_control_node.
+
+Topic
+    A named stream of messages. A publisher sends messages to a topic and
+    subscriptions receive them. Publishers and subscribers do not call each
+    other directly; the ROS 2 middleware discovers compatible endpoints.
+
+Message type
+    The structure of a topic message. For example, Float32MultiArray contains
+    a variable-length array of 32-bit floating-point values, while JointState
+    contains names and positions for joints.
+
+Publisher
+    An output endpoint created by a node. A publisher can have zero, one or
+    many subscribers.
+
+Subscription/callback
+    An input endpoint. When a message arrives, ROS 2 calls the callback. The
+    callback usually validates the array length and stores the latest data.
+
+Timer
+    A callback scheduled periodically by the node. Control loops and periodic
+    publishing use timers rather than blocking loops.
+
+Parameter
+    A named configuration value belonging to a node. Parameters are supplied
+    in YAML or with --ros-args -p name:=value.
+
+QoS
+    Quality-of-Service settings controlling delivery behavior. Sensor streams
+    use qos_profile_sensor_data, which is intended for fast changing data.
+    Driver status uses RELIABLE + TRANSIENT_LOCAL durability, so a late UI
+    subscriber can receive the latest status message.
+
+ROS 2 does not require the nodes to be started in a particular order. A node
+can start before its publishers or subscribers exist. Once matching endpoints
+appear, messages flow automatically. This is why the launch file can start all
+nodes together.
+
+
+2. The overall data flow
+------------------------
+
+The normal simulated system contains these nodes:
+
+  hand_ui_node
+  tactile_sim_node
+  grasp_control_node
+  force_controller_node
+  hand_driver_node
+
+The real-sensor system replaces tactile_sim_node with:
+
+  pico_serial_node
+  tactile_processing_node
+
+The main feedback loop is:
+
+  tactile sensor source
+        |
+        | /tactile/force
+        | /tactile/slip_magnitude
+        v
+  grasp_control_node
+        |
+        | /tactile/target_force
+        | /tactile/slip_detected
+        v
+  force_controller_node
+        |
+        | /tactile/actuator_command
+        | /tactile/force_error
+        v
+  hand_driver_node
+        |
+        | /hand/joint_states
+        | /hand/finger_state
+        | /hand/driver_status
+        v
+  hand_ui_node
+
+The UI also sends commands into the system:
+
+  hand_ui_node
+        | /hand/grasp_command
+        | /hand/preshape
+        | /tactile/grasp_mode
+        | /sim/slip_event (simulation only)
+        v
+  hand_driver_node and/or tactile-control nodes
+
+There are two different arrays:
+
+  * Five-element tactile arrays are ordered:
+      Thumb, Index, Middle, Ring, Pinky
+
+  * Seven-element motor arrays are ordered:
+      finger_0, finger_1, finger_2, finger_3,
+      thumb_flexion, thumb_abduction, index_abduction
+
+The five tactile entries correspond to:
+
+  Thumb  -> thumb_flexion
+  Index  -> finger_0
+  Middle -> finger_1
+  Ring   -> finger_2
+  Pinky  -> finger_3
+
+The two abduction motors do not have tactile force sensors in this design.
+They follow their preshape positions.
+
+
+3. hand_bringup: starting the system
+------------------------------------
+
+Package purpose
+~~~~~~~~~~~~~~~
+
+hand_bringup contains the launch file
+src/hand_bringup/launch/hand.launch.py. It does not contain a control node of
+its own. Its job is to choose and start the appropriate nodes with one command.
+
+Typical commands
+~~~~~~~~~~~~~~~~~
+
+Everything simulated:
+
+  ros2 launch hand_bringup hand.launch.py
+
+Real tactile sensors and simulated motors:
+
+  ros2 launch hand_bringup hand.launch.py sensors:=real
+
+Real tactile sensors and real Dynamixel motors:
+
+  ros2 launch hand_bringup hand.launch.py sensors:=real motors:=real
+
+Start without the Qt window:
+
+  ros2 launch hand_bringup hand.launch.py ui:=false
+
+List arguments:
+
+  ros2 launch hand_bringup hand.launch.py --show-args
+
+The launch file normally runs from an already-built and sourced workspace:
+
+  colcon build
+  source install/setup.bash
+
+Launch arguments
+~~~~~~~~~~~~~~~~
+
+sensors
+    sim (default) starts hand_driver/tactile_sim_node.
+    real starts TH_raspberry_pi/pico_serial_node and
+    TH_sensor_input/tactile_processing_node. The real path expects the Pico
+    serial device, documented by the project as /dev/ttyACM0.
+
+motors
+    sim (default) starts hand_driver_node with sim=true.
+    real starts hand_driver_node with sim=false. The real path uses the
+    Dynamixel configuration and normally expects /dev/ttyUSB0.
+
+ui
+    true (default) starts hand_ui_node. false leaves out the Qt window.
+
+driver_params
+    A YAML file for hand_driver_node. The default is
+    hand_driver/config/hand_driver.yaml in the installed hand_driver package.
+
+The launch code validates sensors and motors. Each must be either sim or real.
+The motors launch argument is deliberately applied after the YAML parameter
+file, so motors:=sim or motors:=real wins over the YAML sim value.
+
+Nodes started by hand_bringup
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+With sensors:=sim:
+
+  1. tactile_sim_node
+  2. grasp_control_node
+  3. force_controller_node
+  4. hand_driver_node
+  5. hand_ui_node, if ui:=true
+
+With sensors:=real, tactile_sim_node is replaced by:
+
+  1. pico_serial_node
+  2. tactile_processing_node
+
+The grasp controller and force controller are always started. The driver is
+always started. The UI is optional.
+
+The launch file does not enforce a restart policy. If a hardware node exits,
+the other processes can continue running; the terminal output should be
+checked for messages such as "process has died".
+
+
+4. hand_driver: the actuator interface
+---------------------------------------
+
+Package purpose
+~~~~~~~~~~~~~~~
+
+hand_driver is the only package in this part of the system that owns the seven
+Dynamixel motors. It provides:
+
+  * hand_driver_node: real or simulated motor control;
+  * tactile_sim_node: simulated force and slip sensors;
+  * hand_layout.py: shared motor/finger/grasp-mode definitions;
+  * tactile_digit.py: the per-finger state machine;
+  * motors.py: simulated motor behavior and current conversion.
+
+The real motor implementation is wrapped behind the same small interface used
+by SimMotor. This lets the driver use nearly identical control logic in both
+modes.
+
+4.1 hand_driver_node startup
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+When the node starts it:
+
+  1. Declares parameters such as sim, port, baud, rate_hz, motor IDs and
+     tactile state-machine settings.
+  2. Creates the driver-status publisher early, so startup errors can be
+     shown to the UI.
+  3. Either creates seven SimMotor objects or connects to the Dynamixel
+     controller on the configured serial port.
+  4. In real mode, loads the calibration file or runs the old calibration
+     routine if the file does not exist.
+  5. Configures all motors for current-based position mode, sets a hard current
+     ceiling, and enables torque.
+  6. Reads the current positions and uses them as the initial preshape.
+  7. Creates one TactileDigit state machine for each tactile finger.
+  8. Creates subscriptions, publishers and a periodic control timer.
+  9. Publishes a status such as READY (SIMULATION) or READY (HARDWARE
+     /dev/ttyUSB0 @ 9600).
+
+Calibration converts between normalized positions and encoder ticks:
+
+  normalized 0.0 = calibrated open/start position
+  normalized 1.0 = calibrated closed/min position
+
+The UI and tactile-control code use normalized values. Only the driver needs
+to convert them into motor encoder positions.
+
+4.2 Driver input topics
+~~~~~~~~~~~~~~~~~~~~~~
+
+/tactile/actuator_command
+    std_msgs/Float32MultiArray with five values in approximately -1 to +1.
+    This is generated by force_controller_node. Positive values close a
+    finger; negative values open it. The driver treats an old command as zero
+    after command_timeout (0.25 seconds by default).
+
+/tactile/target_force
+    std_msgs/Float32MultiArray with five force targets. A value greater than
+    zero means grasp_control_node considers that finger to be in contact and
+    the driver may enter FORCE state.
+
+/tactile/grasp_mode
+    std_msgs/Int32. Mode 1 is Cable Pinch (Thumb and Index), mode 2 is Palm
+    Grasp (all five), and mode 3 is Fingertip Grasp (all five).
+
+/hand/grasp_command
+    std_msgs/String. Recognized commands are close, open, estop and enable.
+
+/hand/preshape
+    std_msgs/Float32MultiArray with seven normalized motor positions. These
+    are the start/rest positions used by the tactile state machines and the
+    fixed positions of the abduction motors.
+
+Invalid array lengths are rejected with a warning instead of being applied.
+
+4.3 Driver output topics
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+/hand/joint_states
+    sensor_msgs/JointState containing seven motor names and normalized
+    positions. The name order is the seven-element DIGITS order above. This
+    is used by tactile_sim_node and displayed by hand_ui_node.
+
+/hand/finger_state
+    std_msgs/Int32MultiArray with five numeric states:
+
+      0 OPEN
+      1 APPROACH
+      2 FORCE
+      3 RELEASE
+
+/hand/driver_status
+    std_msgs/String with a human-readable status. It uses reliable
+    transient-local QoS, which acts like a latched status: a UI that starts
+    later can receive the most recent status.
+
+4.4 The per-finger state machine
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Each tactile finger has a TactileDigit object. It does not directly measure
+force. Instead, it receives target_force from grasp_control_node and
+actuator_command from force_controller_node.
+
+OPEN
+    The finger holds its preshape position. This is the normal rest state.
+
+APPROACH
+    After close is commanded, the finger moves toward the closed direction at
+    approach_speed (0.25 normalized units per second by default). It uses the
+    lower approach torque (0.15 Nm by default). It stays in this state until
+    target_force becomes positive.
+
+FORCE
+    Once contact is reported, the finger is controlled by actuator_command.
+    The command is multiplied by force_speed (0.50 normalized units per second
+    at command +1). The force current limit is used (0.40 Nm by default).
+    If target_force becomes zero for contact_loss_timeout (0.30 seconds), the
+    finger returns to APPROACH and searches for contact again.
+
+RELEASE
+    After open is commanded, the finger moves back to its preshape with the
+    preshape torque. It returns to OPEN when it is within release_tolerance
+    (0.03) or when release_timeout (2 seconds) expires.
+
+The max_goal_lead setting prevents the requested goal from running too far
+ahead of measured position. This is an anti-windup/safety limit for a finger
+that is blocked by an object.
+
+Only fingers selected by the current grasp mode close. Fingers that are no
+longer active are told to open. Thumb abduction and index abduction always
+follow their preshape and do not enter the tactile FORCE loop.
+
+4.5 close, open, emergency stop and enable
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+close
+    The driver reads current positions and calls close on active tactile
+    fingers. Each active finger enters APPROACH.
+
+open
+    Every tactile finger enters RELEASE and returns to its preshape.
+
+estop
+    Torque is disabled on every motor. The tactile fingers are reset to OPEN
+    at their current measured positions. The driver publishes an ESTOP status
+    and ignores normal commands while estopped.
+
+enable
+    The driver reads the current positions, makes those positions the new
+    preshape, resets the tactile state machines, enables motor torque and
+    publishes READY. This avoids an immediate jump when motors are re-enabled.
+
+At shutdown, the driver makes a best effort to send motors toward their open
+position and closes the real serial port.
+
+4.6 simulation motors
+~~~~~~~~~~~~~~~~~~~~~
+
+SimMotor starts at a normalized/calibrated equivalent of 1000 ticks. When
+torque is enabled it moves toward its goal at a fixed simulated speed. The
+driver publishes those positions exactly as it would publish real encoder
+positions.
+
+This means the rest of the system sees a realistic ROS interface even without
+motors or a Dynamixel USB adapter.
+
+4.7 tactile_sim_node
+~~~~~~~~~~~~~~~~~~~~~
+
+tactile_sim_node replaces both pico_serial_node and
+tactile_processing_node in the default launch configuration.
+
+It subscribes to:
+
+  /hand/joint_states
+  /sim/slip_event
+
+It publishes:
+
+  /tactile/force
+  /tactile/slip_magnitude
+
+For each finger, it calculates:
+
+  depth = position - contact_position
+  force = stiffness * depth, when depth is positive
+
+Noise is added to the force. If the average contact force is lower than
+required_force, the simulator marks the grip as weak and raises the simulated
+slip magnitude. The UI's Simulate slip button publishes Empty on
+/sim/slip_event; this causes a short slip event if tactile_sim_node is running.
+
+The simulator publishes the same topic names and message types as the real
+tactile-processing path. This is the key reason the controller nodes do not
+need separate simulation logic.
+
+
+5. Real tactile sensor path
+---------------------------
+
+With sensors:=real, pico_serial_node reads raw data from the Pico and publishes
+/tactile/raw as an Int32MultiArray containing ten sensor values.
+
+tactile_processing_node subscribes to /tactile/raw. It:
+
+  1. Checks that exactly ten values arrived.
+  2. Maps array indexes to configured sensor names.
+  3. Runs SignalProcessing.
+  4. Extracts piezoelectric slip magnitudes.
+  5. Extracts piezoresistive force values.
+  6. Publishes five values on /tactile/slip_magnitude.
+  7. Publishes five values on /tactile/force.
+  8. Logs processed samples to logs/sensor_log.csv.
+
+The real processing node and tactile_sim_node therefore provide the same
+controller-facing outputs. The controller does not need to know whether the
+values came from a Pico or a mathematical simulation.
+
+The project documentation notes that logs/sensor_log.csv is generated data and
+is ignored by Git. It can become very large during a long sensor run.
+
+
+6. Tactile control nodes between sensors and motors
+---------------------------------------------------
+
+These nodes are started by hand_bringup even though they are in the separate
+TH_tactile_control package. They are necessary to understand the full hand
+behavior.
+
+6.1 grasp_control_node
+~~~~~~~~~~~~~~~~~~~~~~
+
+Inputs:
+
+  /tactile/force
+  /tactile/slip_magnitude
+  /tactile/grasp_mode
+
+Outputs:
+
+  /tactile/target_force
+  /tactile/slip_detected
+
+It runs its control loop every 0.02 seconds (50 Hz). It uses thresholds,
+cooldowns and adaptive state to determine:
+
+  * whether a finger has made contact;
+  * the target force needed to hold the object;
+  * whether slip is occurring;
+  * whether target force should increase or decrease.
+
+Important configured behavior includes:
+
+  contact on threshold: 0.80
+  contact off threshold: 0.40
+  slip on threshold: 30.0
+  slip off threshold: 15.0
+  force increment: 0.25 N
+  force decrement: 0.10 N
+  maximum target force: 6.0 N
+
+A target force of zero means that the finger is not currently active for
+tactile force control. A positive target force tells hand_driver_node that the
+finger has contact and may transition from APPROACH to FORCE.
+
+6.2 force_controller_node
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Inputs:
+
+  /tactile/target_force
+  /tactile/force
+
+Outputs:
+
+  /tactile/actuator_command
+  /tactile/force_error
+
+It runs at 50 Hz. For each finger:
+
+  force_error = target_force - measured_force
+
+If target force is zero, the command is zero. Otherwise it applies a
+proportional controller:
+
+  command = kp * force_error
+
+The current kp is 0.4. A deadband of 0.05 N prevents tiny errors from causing
+movement. The command is clamped to -1.0 through +1.0:
+
+  +1.0 means close
+   0.0 means hold
+  -1.0 means open
+
+The node has a 0.25 second watchdog. If either target-force input or measured
+force input becomes too old, it publishes zero actuator commands. The
+hand_driver_node also has its own command-age check, providing a second
+stale-command protection.
+
+
+7. hand_ui: Qt user interface and ROS bridge
+--------------------------------------------
+
+Package purpose
+~~~~~~~~~~~~~~~
+
+hand_ui is a PyQt5 application. It has a ROS node called RosBridge running in
+a background thread. The Qt event loop remains responsible for drawing the
+window, while rclpy receives ROS messages in the bridge thread.
+
+This separation matters because a blocking ROS spin in the Qt thread could
+freeze the window. RosBridge uses a SingleThreadedExecutor and protects shared
+latest values/history with a threading lock.
+
+hand_ui_node startup
+~~~~~~~~~~~~~~~~~~~~
+
+The executable:
+
+  1. Calls rclpy.init.
+  2. Creates RosBridge.
+  3. Reads the show_sim_tools parameter.
+  4. Starts the bridge's ROS executor thread.
+  5. Copies the bundled preset JSON files into ~/.ros/hand_ui/user_motions
+     on first use.
+  6. Creates the QApplication and the tabs/window.
+  7. Starts a Qt refresh timer at 20 Hz.
+  8. On each refresh, takes a thread-safe bridge snapshot and updates the
+     widgets and plots.
+  9. Stops the bridge and shuts down rclpy when the window closes.
+
+The bridge stores the latest five-finger values and keeps ten seconds of
+history for force, target, slip and actuator-command plots.
+
+7.1 UI subscriptions
+~~~~~~~~~~~~~~~~~~~~
+
+RosBridge subscribes to:
+
+  /tactile/force
+  /tactile/slip_magnitude
+  /tactile/target_force
+  /tactile/slip_detected
+  /tactile/actuator_command
+  /tactile/force_error
+  /hand/finger_state
+  /hand/joint_states
+  /hand/driver_status
+
+For five-element arrays, the bridge rejects messages with the wrong length.
+For JointState, it maps values by joint name, so it does not depend only on
+the order in which a publisher sends names.
+
+7.2 UI publications
+~~~~~~~~~~~~~~~~~~~
+
+/hand/grasp_command
+    Sent when the user presses Close hand, Open hand, EMERGENCY STOP or
+    Enable.
+
+/hand/preshape
+    Sent by the Preshape Editor when the user previews or live-sends a pose.
+    The message contains seven normalized positions.
+
+/tactile/grasp_mode
+    Sent when the combo box changes. The bridge also republishes the selected
+    mode every second so nodes that start after the UI still receive it.
+
+/sim/slip_event
+    Sent by Simulate slip. It only has an effect when tactile_sim_node is
+    running.
+
+7.3 Grasp tab
+~~~~~~~~~~~~~
+
+The Grasp tab lets the user:
+
+  * choose Cable Pinch, Palm Grasp or Fingertip Grasp;
+  * close or open the hand;
+  * emergency-stop or re-enable motors;
+  * see each finger's state, force, target, error and command;
+  * see a slip indicator and normalized finger position.
+
+Data is considered stale after one second. Stale values are shown as "-",
+and the driver status becomes a warning if no joint states have been received.
+
+7.4 Preshape Editor and Library
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The project retains the old motion-editor interface for creating and storing
+seven-motor poses. A preshape is the position from which a grasp starts and
+the position to which it releases.
+
+The ROS adapters are important:
+
+  * RosMotionPlayer keeps the old interpolation, keyframes, playback speed and
+    looping behavior.
+  * Instead of writing to motors directly, it publishes /hand/preshape.
+  * RosKeyframeEditor hides old torque fields because torque is now controlled
+    by hand_driver_node and the tactile state machine.
+  * The Send live checkbox publishes slider changes immediately.
+  * Preview on Gripper publishes the selected keyframe.
+
+Old torque values remain loadable/savable for file compatibility, but they do
+not change the actual motor current limits in the ROS 2 system.
+
+Preset files are copied on first start to:
+
+  ~/.ros/hand_ui/user_motions/
+
+7.5 Sensors tab
+~~~~~~~~~~~~~~~
+
+The Sensors tab uses pyqtgraph to draw ten seconds of:
+
+  * measured force and target force;
+  * slip magnitude;
+  * actuator command.
+
+The graph refresh runs from the Qt timer. ROS callbacks only append timestamped
+data under the bridge lock. Hidden plots are not redrawn to reduce overhead.
+
+
+8. A complete close-to-grasp sequence
+--------------------------------------
+
+The following is what happens after the user selects a grasp mode and clicks
+Close hand in the default simulated setup.
+
+1. The UI publishes an Int32 on /tactile/grasp_mode. The bridge repeats this
+   mode every second. grasp_control_node and hand_driver_node store it.
+
+2. The UI publishes String("close") on /hand/grasp_command.
+
+3. hand_driver_node reads current positions. For the active fingers in the
+   selected mode, it changes each TactileDigit from OPEN to APPROACH.
+
+4. During each driver control cycle, APPROACH goals move toward normalized
+   position 1.0 at approach_speed. The motor current limit is the lower
+   approach torque.
+
+5. The driver publishes /hand/joint_states. tactile_sim_node reads the
+   positions and calculates force once a finger passes its contact position.
+   In the real setup, this step is replaced by Pico readings and signal
+   processing.
+
+6. The tactile source publishes /tactile/force and
+   /tactile/slip_magnitude.
+
+7. grasp_control_node recognizes contact and publishes a positive value in
+   /tactile/target_force for the relevant finger. It may also change the
+   target in response to slip.
+
+8. hand_driver_node sees target_force > 0 and changes that finger from
+   APPROACH to FORCE.
+
+9. force_controller_node calculates target minus measured force. It publishes
+   /tactile/actuator_command. A positive command asks the driver to close
+   slightly; a negative command asks it to open slightly.
+
+10. In FORCE, hand_driver_node changes the motor goal based on the command,
+    while limiting how far the goal can lead the measured position. It updates
+    current-based position-mode current as the state changes.
+
+11. The driver publishes finger state and joint state. The UI displays the
+    loop's current force, target, error, command, slip and position.
+
+12. If contact is lost for long enough, the finger returns to APPROACH. If the
+    user clicks Open hand, all fingers go through RELEASE back to their
+    preshapes. If the user clicks EMERGENCY STOP, motor torque is disabled
+    immediately and normal commands are ignored until Enable.
+
+
+9. Useful diagnostic commands
+-----------------------------
+
+List active nodes:
+
+  ros2 node list
+
+List topics:
+
+  ros2 topic list
+
+Inspect a topic's type:
+
+  ros2 topic type /hand/joint_states
+
+Watch messages:
+
+  ros2 topic echo /hand/driver_status
+  ros2 topic echo /hand/finger_state
+  ros2 topic echo /tactile/force
+  ros2 topic echo /tactile/target_force
+  ros2 topic echo /tactile/actuator_command
+
+Check publishing frequency:
+
+  ros2 topic hz /hand/joint_states
+  ros2 topic hz /tactile/force
+  ros2 topic hz /tactile/actuator_command
+
+Send a command without the UI:
+
+  ros2 topic pub --once /hand/grasp_command std_msgs/msg/String "{data: close}"
+  ros2 topic pub --once /hand/grasp_command std_msgs/msg/String "{data: open}"
+  ros2 topic pub --once /hand/grasp_command std_msgs/msg/String "{data: estop}"
+  ros2 topic pub --once /hand/grasp_command std_msgs/msg/String "{data: enable}"
+
+Select a grasp mode:
+
+  ros2 topic pub --once /tactile/grasp_mode std_msgs/msg/Int32 "{data: 1}"
+
+Inspect node parameters:
+
+  ros2 param list /hand_driver_node
+  ros2 param get /hand_driver_node sim
+
+The safest first test is:
+
+  ros2 launch hand_bringup hand.launch.py
+
+This uses simulated sensors and simulated motors, so it does not require a
+Pico, Dynamixel motors, motor power, or the real serial devices.
+
+
+10. Important limitations and safety notes
+------------------------------------------
+
+* The default real-motor baud rate is 9600, which is slow. The driver warns
+  when its control loop takes longer than its period. A faster baud rate must
+  also be configured on the motors.
+* motors:=real requires the correct Dynamixel hardware, serial port, IDs,
+  power and calibration. Start with motors:=sim when testing the software.
+* The first real startup may calibrate the hand. The hand must be fully open
+  for that procedure. Calibration is stored at
+  ~/.ros/hand_calibration.json.
+* The emergency stop in this software disables motor torque and leaves motors
+  limp. It is not a replacement for a physical emergency-stop circuit or
+  removal of motor power.
+* The UI is a ROS client. It can start before hand_driver_node, but it will
+  show that joint-state/status data is unavailable until the driver appears.
+* A node can have no matching publisher at startup without causing an exception;
+  the value simply remains unavailable until the publisher starts.
+* Five-element and seven-element array ordering must be preserved. Sending
+  values in the wrong order can move or control the wrong finger.
+
+
+Summary
+-------
+
+hand_bringup assembles the system.
+
+hand_driver_node is the hardware boundary and executes motor goals.
+
+tactile_sim_node or the real tactile-processing path produces sensor values.
+
+grasp_control_node turns force/slip observations into target forces.
+
+force_controller_node turns target-force errors into normalized actuator
+commands.
+
+hand_ui_node displays the complete state and publishes user intentions.
+
+ROS 2 topics are the contracts between these parts. Because the simulated and
+real sensor paths publish the same controller-facing messages, the same
+control and UI code can be used for a software-only test or a real tactile
+hand.
