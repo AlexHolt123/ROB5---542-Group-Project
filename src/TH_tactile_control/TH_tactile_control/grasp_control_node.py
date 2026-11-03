@@ -1,9 +1,12 @@
 import math
-import time
 
 import rclpy
 from rclpy.node import Node
-from std_msgs.msg import Float32MultiArray, Int32, Int32MultiArray
+from rclpy.qos import qos_profile_sensor_data
+
+from std_msgs.msg import Float32MultiArray
+from std_msgs.msg import Int32
+from std_msgs.msg import Int32MultiArray
 
 
 class GraspControlNode(Node):
@@ -12,7 +15,8 @@ class GraspControlNode(Node):
         super().__init__("grasp_control_node")
 
         # Finger Configuration
-        self.finger_names = [
+
+        self.sensor_names = [
             "Thumb",
             "Index",
             "Middle",
@@ -38,208 +42,400 @@ class GraspControlNode(Node):
         self.grasp_mode = 1
 
         # Contact Detection
+
         self.contact_on_threshold = 0.80
         self.contact_off_threshold = 0.40
 
         # Slip Detection
-        # These are now relative to the loaded piezo baseline.
+
+        # These thresholds are now relative to the loaded piezo baseline.
         self.slip_on_threshold = 30.0
         self.slip_off_threshold = 15.0
 
         # Loaded Piezo Baseline
-        self.baseline_settle_time = 0.25
-        self.baseline_calibration_time = 0.35
 
-        # Slow adaptation to changes in normal pressure.
+        # Ignore the initial compression transient after contact.
+        self.baseline_settle_time = 0.25
+
+        # Time used to calculate the loaded baseline.
+        self.baseline_calibration_time = 0.40
+
+        # How slowly the baseline follows normal pressure changes.
         self.baseline_adaptation_tau = 2.0
 
-        # Adaptive Force Control
+        # Target Force Control
+
         self.force_increment = 0.25
         self.force_decrement = 0.10
+
         self.learning_margin = 0.10
+
         self.max_target_force = 6.0
 
         self.increase_cooldown = 0.50
         self.release_delay = 1.0
         self.decrease_cooldown = 0.50
 
-        # Input Values
-        self.force = [0.0] * 5
-        self.slip_magnitude = [0.0] * 5
+        # Latest Sensor Values
+
+        self.latest_force = None
+        self.latest_slip = None
 
         # Contact State
-        self.contact_detected = [False] * 5
-        self.contact_reference_force = [0.0] * 5
+
+        self.contact_detected = [
+            False,
+            False,
+            False,
+            False,
+            False,
+        ]
+
+        self.contact_reference_force = [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+        ]
 
         # Slip State
-        self.slip_detected = [False] * 5
-        self.relative_slip = [0.0] * 5
+
+        self.slip_detected = [
+            False,
+            False,
+            False,
+            False,
+            False,
+        ]
+
+        self.relative_slip = [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+        ]
+
         self.grasp_slip_active = False
 
         # Loaded Baseline State
-        self.loaded_baseline = [0.0] * 5
-        self.baseline_ready = [False] * 5
-        self.baseline_start_time = [None] * 5
-        self.baseline_sum = [0.0] * 5
-        self.baseline_count = [0] * 5
-        self.baseline_last_update = [None] * 5
 
-        self.had_active_contact = False
+        self.loaded_baseline = [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+        ]
+
+        self.baseline_ready = [
+            False,
+            False,
+            False,
+            False,
+            False,
+        ]
+
+        self.baseline_start_time = [
+            None,
+            None,
+            None,
+            None,
+            None,
+        ]
+
+        self.baseline_sum = [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+        ]
+
+        self.baseline_count = [
+            0,
+            0,
+            0,
+            0,
+            0,
+        ]
+
+        self.baseline_last_update = [
+            None,
+            None,
+            None,
+            None,
+            None,
+        ]
+
+        self.grasp_contact_active = False
 
         # Adaptive Force State
-        self.target_force = [0.0] * 5
-        self.learned_min_force = [0.0] * 5
-        self.searching_minimum = [False] * 5
 
-        self.last_increase_time = [0.0] * 5
-        self.last_decrease_time = [0.0] * 5
-        self.last_slip_time = [0.0] * 5
+        self.target_force = [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+        ]
 
-        # Subscribers
-        self.create_subscription(
+        self.learned_min_force = [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+        ]
+
+        self.searching_minimum = [
+            False,
+            False,
+            False,
+            False,
+            False,
+        ]
+
+        # Timing State
+
+        self.last_increase_time = [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+        ]
+
+        self.last_decrease_time = [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+        ]
+
+        self.last_slip_time = [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+        ]
+
+        # ROS2 Subscribers
+
+        self.force_subscription = self.create_subscription(
             Float32MultiArray,
             "/tactile/force",
             self.force_callback,
-            10,
+            qos_profile_sensor_data,
         )
 
-        self.create_subscription(
+        self.slip_subscription = self.create_subscription(
             Float32MultiArray,
             "/tactile/slip_magnitude",
             self.slip_callback,
-            10,
+            qos_profile_sensor_data,
         )
 
-        self.create_subscription(
+        self.mode_subscription = self.create_subscription(
             Int32,
             "/tactile/grasp_mode",
             self.mode_callback,
             10,
         )
 
-        # Publishers
-        self.target_force_pub = self.create_publisher(
+        # ROS2 Publishers
+
+        self.target_force_publisher = self.create_publisher(
             Float32MultiArray,
             "/tactile/target_force",
             10,
         )
 
-        self.slip_detected_pub = self.create_publisher(
+        self.slip_detected_publisher = self.create_publisher(
             Int32MultiArray,
             "/tactile/slip_detected",
             10,
         )
 
         # Diagnostic Publishers
-        self.relative_slip_pub = self.create_publisher(
+
+        self.slip_relative_publisher = self.create_publisher(
             Float32MultiArray,
             "/tactile/slip_relative",
             10,
         )
 
-        self.loaded_baseline_pub = self.create_publisher(
+        self.slip_baseline_publisher = self.create_publisher(
             Float32MultiArray,
             "/tactile/slip_baseline",
             10,
         )
 
+        # Control Loop
+
+        self.control_timer = self.create_timer(
+            0.02,
+            self.control_loop,
+        )
+
         self.get_logger().info(
-            f"Grasp controller started in mode "
-            f"{self.grasp_mode}: "
+            "Loaded-baseline grasp controller started. "
+            f"Mode {self.grasp_mode}: "
             f"{self.grasp_modes[self.grasp_mode]['name']}"
         )
 
-    # Input Callbacks
+    # Force Callback
 
     def force_callback(self, msg):
+
         if len(msg.data) != 5:
-            return
-
-        self.force = [float(value) for value in msg.data]
-        self.control_step()
-
-    def slip_callback(self, msg):
-        if len(msg.data) != 5:
-            return
-
-        self.slip_magnitude = [
-            float(value)
-            for value in msg.data
-        ]
-
-    def mode_callback(self, msg):
-        mode = int(msg.data)
-
-        if mode not in self.grasp_modes:
             self.get_logger().warning(
-                f"Unknown grasp mode {mode}"
+                f"Expected 5 force values, "
+                f"received {len(msg.data)}"
             )
             return
 
-        if mode == self.grasp_mode:
+        self.latest_force = list(msg.data)
+
+    # Slip Callback
+
+    def slip_callback(self, msg):
+
+        if len(msg.data) != 5:
+            self.get_logger().warning(
+                f"Expected 5 slip values, "
+                f"received {len(msg.data)}"
+            )
             return
 
-        self.grasp_mode = mode
+        self.latest_slip = list(msg.data)
+
+    # Grasp Mode Callback
+
+    def mode_callback(self, msg):
+
+        new_mode = int(msg.data)
+
+        if new_mode not in self.grasp_modes:
+            self.get_logger().warning(
+                f"Invalid grasp mode: {new_mode}"
+            )
+            return
+
+        if new_mode == self.grasp_mode:
+            return
+
+        self.grasp_mode = new_mode
+
         self.reset_grasp_state()
 
         self.get_logger().info(
             f"Grasp mode changed to "
-            f"{self.grasp_modes[mode]['name']}"
+            f"{new_mode}: "
+            f"{self.grasp_modes[new_mode]['name']}"
         )
 
-    # Reset Functions
+    # Time
+
+    def get_time(self):
+
+        return (
+            self.get_clock()
+            .now()
+            .nanoseconds
+            / 1_000_000_000.0
+        )
+
+    # Reset Force State
 
     def reset_force_state(self, finger):
+
         self.contact_detected[finger] = False
+
         self.contact_reference_force[finger] = 0.0
 
         self.target_force[finger] = 0.0
+
         self.learned_min_force[finger] = 0.0
+
         self.searching_minimum[finger] = False
 
         self.last_increase_time[finger] = 0.0
+
         self.last_decrease_time[finger] = 0.0
+
         self.last_slip_time[finger] = 0.0
 
-    def reset_baseline_state(self, finger, now=None):
+    # Reset Baseline State
+
+    def reset_baseline_state(
+        self,
+        finger,
+        start_time=None,
+    ):
+
         self.loaded_baseline[finger] = 0.0
+
         self.baseline_ready[finger] = False
 
+        self.baseline_start_time[finger] = start_time
+
         self.baseline_sum[finger] = 0.0
+
         self.baseline_count[finger] = 0
 
         self.baseline_last_update[finger] = None
 
         self.relative_slip[finger] = 0.0
+
         self.slip_detected[finger] = False
 
-        self.baseline_start_time[finger] = now
+    # Reset Entire Grasp
 
     def reset_grasp_state(self):
+
         for finger in range(5):
+
             self.reset_force_state(finger)
+
             self.reset_baseline_state(finger)
 
         self.grasp_slip_active = False
-        self.had_active_contact = False
 
-    # Loaded Piezo Baseline
+        self.grasp_contact_active = False
 
-    def update_loaded_baseline(self, finger, now):
-        piezo = self.slip_magnitude[finger]
+    # Update Loaded Baseline
+
+    def update_loaded_baseline(
+        self,
+        finger,
+        current_time,
+    ):
+
+        piezo_value = self.latest_slip[finger]
 
         if self.baseline_start_time[finger] is None:
-            self.baseline_start_time[finger] = now
+
+            self.baseline_start_time[
+                finger
+            ] = current_time
 
         elapsed = (
-            now
+            current_time
             - self.baseline_start_time[finger]
         )
 
         # Settling Period
+
         if elapsed < self.baseline_settle_time:
+
             self.relative_slip[finger] = 0.0
+
             self.slip_detected[finger] = False
+
             return
 
         calibration_end = (
@@ -247,60 +443,103 @@ class GraspControlNode(Node):
             + self.baseline_calibration_time
         )
 
-        # Loaded Baseline Calibration
+        # Baseline Calibration
+
         if elapsed < calibration_end:
-            self.baseline_sum[finger] += piezo
-            self.baseline_count[finger] += 1
+
+            self.baseline_sum[
+                finger
+            ] += piezo_value
+
+            self.baseline_count[
+                finger
+            ] += 1
 
             self.relative_slip[finger] = 0.0
+
             self.slip_detected[finger] = False
 
             return
 
-        # Finish Calibration
+        # Finish Baseline Calibration
+
         if not self.baseline_ready[finger]:
 
             if self.baseline_count[finger] > 0:
+
                 baseline = (
                     self.baseline_sum[finger]
                     / self.baseline_count[finger]
                 )
+
             else:
-                baseline = piezo
 
-            self.loaded_baseline[finger] = baseline
-            self.baseline_ready[finger] = True
-            self.baseline_last_update[finger] = now
+                baseline = piezo_value
 
-            self.relative_slip[finger] = 0.0
-            self.slip_detected[finger] = False
+            self.loaded_baseline[
+                finger
+            ] = baseline
+
+            self.baseline_ready[
+                finger
+            ] = True
+
+            self.baseline_last_update[
+                finger
+            ] = current_time
+
+            self.relative_slip[
+                finger
+            ] = 0.0
+
+            self.slip_detected[
+                finger
+            ] = False
 
             self.get_logger().info(
-                f"{self.finger_names[finger]} "
-                f"loaded piezo baseline: "
-                f"{baseline:.2f}"
+                f"{self.sensor_names[finger]} "
+                f"loaded piezo baseline ready: "
+                f"{baseline:.1f}"
             )
 
             return
 
         # Relative Slip
-        baseline = self.loaded_baseline[finger]
 
-        difference = piezo - baseline
+        difference = (
+            piezo_value
+            - self.loaded_baseline[finger]
+        )
 
         self.relative_slip[finger] = max(
             0.0,
             difference,
         )
 
-        # Slip Hysteresis
+        # Slip Starts
+
         if not self.slip_detected[finger]:
 
             if (
                 self.relative_slip[finger]
                 >= self.slip_on_threshold
             ):
-                self.slip_detected[finger] = True
+
+                self.slip_detected[
+                    finger
+                ] = True
+
+                self.get_logger().warning(
+                    f"Slip detected: "
+                    f"{self.sensor_names[finger]} | "
+                    f"Piezo: {piezo_value:.1f} | "
+                    f"Baseline: "
+                    f"{self.loaded_baseline[finger]:.1f} | "
+                    f"Relative: "
+                    f"{self.relative_slip[finger]:.1f}"
+                )
+
+        # Slip Stops
 
         else:
 
@@ -308,143 +547,266 @@ class GraspControlNode(Node):
                 self.relative_slip[finger]
                 <= self.slip_off_threshold
             ):
-                self.slip_detected[finger] = False
+
+                self.slip_detected[
+                    finger
+                ] = False
+
+                self.get_logger().info(
+                    f"Slip cleared: "
+                    f"{self.sensor_names[finger]} | "
+                    f"Relative: "
+                    f"{self.relative_slip[finger]:.1f}"
+                )
 
         # Slow Baseline Adaptation
-        last_update = self.baseline_last_update[finger]
+
+        last_update = (
+            self.baseline_last_update[finger]
+        )
 
         if last_update is None:
+
             dt = 0.0
+
         else:
+
             dt = max(
                 0.0,
-                now - last_update,
+                current_time - last_update,
             )
 
-        self.baseline_last_update[finger] = now
+        self.baseline_last_update[
+            finger
+        ] = current_time
 
         if (
             not self.slip_detected[finger]
             and dt > 0.0
         ):
 
-            alpha = 1.0 - math.exp(
-                -dt
-                / self.baseline_adaptation_tau
+            alpha = (
+                1.0
+                - math.exp(
+                    -dt
+                    / self.baseline_adaptation_tau
+                )
             )
 
-            # Always allow baseline to move downward.
+            # Downward changes are always allowed.
             #
-            # Allow upward adaptation only when the
-            # difference is still below the slip threshold.
+            # Upward changes are allowed only while
+            # still below the slip threshold.
+
             if (
                 difference <= 0.0
                 or difference
                 < self.slip_on_threshold
             ):
-                self.loaded_baseline[finger] += (
+
+                self.loaded_baseline[
+                    finger
+                ] += (
                     alpha
                     * difference
                 )
 
-    # Main Controller
+    # Control Loop
 
-    def control_step(self):
-        now = time.monotonic()
+    def control_loop(self):
 
-        active_fingers = self.grasp_modes[
-            self.grasp_mode
-        ]["active_fingers"]
+        if self.latest_force is None:
+            return
 
-        active_set = set(active_fingers)
+        if self.latest_slip is None:
+            return
 
-        new_contact = [False] * 5
-        lost_contact = [False] * 5
+        current_time = self.get_time()
+
+        active_fingers = (
+            self.grasp_modes[
+                self.grasp_mode
+            ]["active_fingers"]
+        )
+
+        active_set = set(
+            active_fingers
+        )
 
         # Contact Detection
+
         for finger in range(5):
 
             if finger not in active_set:
-                self.reset_force_state(finger)
-                self.reset_baseline_state(finger)
+
+                if self.contact_detected[finger]:
+
+                    self.get_logger().info(
+                        f"{self.sensor_names[finger]} "
+                        f"removed from active grasp"
+                    )
+
+                self.reset_force_state(
+                    finger
+                )
+
+                self.reset_baseline_state(
+                    finger
+                )
+
                 continue
 
-            force = self.force[finger]
+            measured_force = (
+                self.latest_force[finger]
+            )
 
-            if not self.contact_detected[finger]:
+            if self.contact_detected[finger]:
 
-                if force >= self.contact_on_threshold:
-
-                    self.contact_detected[finger] = True
-
-                    self.contact_reference_force[
-                        finger
-                    ] = force
-
-                    self.learned_min_force[
-                        finger
-                    ] = force
-
-                    self.target_force[
-                        finger
-                    ] = force
-
-                    self.searching_minimum[
-                        finger
-                    ] = False
-
-                    new_contact[finger] = True
+                contact = (
+                    measured_force
+                    > self.contact_off_threshold
+                )
 
             else:
 
-                if force <= self.contact_off_threshold:
+                contact = (
+                    measured_force
+                    >= self.contact_on_threshold
+                )
 
-                    lost_contact[finger] = True
-                    self.reset_force_state(finger)
+            # Contact Starts
+
+            if (
+                contact
+                and not self.contact_detected[finger]
+            ):
+
+                self.contact_detected[
+                    finger
+                ] = True
+
+                reference_force = min(
+                    measured_force,
+                    self.max_target_force,
+                )
+
+                self.contact_reference_force[
+                    finger
+                ] = reference_force
+
+                self.learned_min_force[
+                    finger
+                ] = reference_force
+
+                self.target_force[
+                    finger
+                ] = reference_force
+
+                self.searching_minimum[
+                    finger
+                ] = False
+
+                self.last_slip_time[
+                    finger
+                ] = current_time
+
+                self.get_logger().info(
+                    f"Contact detected: "
+                    f"{self.sensor_names[finger]} | "
+                    f"Measured force: "
+                    f"{measured_force:.2f} N | "
+                    f"Target: "
+                    f"{reference_force:.2f} N"
+                )
+
+            # Contact Lost
+
+            elif (
+                not contact
+                and self.contact_detected[finger]
+            ):
+
+                self.get_logger().info(
+                    f"Contact lost: "
+                    f"{self.sensor_names[finger]}"
+                )
+
+                self.reset_force_state(
+                    finger
+                )
+
+        # Grasp Contact
 
         any_active_contact = any(
             self.contact_detected[finger]
             for finger in active_fingers
         )
 
-        # First Contact In Grasp
+        # Start Loaded Baseline Calibration
+
         if (
             any_active_contact
-            and not self.had_active_contact
+            and not self.grasp_contact_active
         ):
+
+            self.get_logger().info(
+                "Grasp contact detected. "
+                "Starting loaded piezo baseline calibration."
+            )
+
             for finger in active_fingers:
+
                 self.reset_baseline_state(
                     finger,
-                    now,
+                    current_time,
                 )
 
-        # Individual Contact Change
-        for finger in active_fingers:
+        # Grasp Released
 
-            if (
-                new_contact[finger]
-                or lost_contact[finger]
-            ):
+        if (
+            not any_active_contact
+            and self.grasp_contact_active
+        ):
+
+            self.get_logger().info(
+                "Grasp contact released. "
+                "Resetting loaded piezo baselines."
+            )
+
+            for finger in active_fingers:
+
                 self.reset_baseline_state(
-                    finger,
-                    now,
+                    finger
                 )
 
-        self.had_active_contact = any_active_contact
+        self.grasp_contact_active = (
+            any_active_contact
+        )
 
         # Slip Detection
-        if not any_active_contact:
+
+        if any_active_contact:
 
             for finger in active_fingers:
-                self.reset_baseline_state(finger)
+
+                self.update_loaded_baseline(
+                    finger,
+                    current_time,
+                )
 
         else:
 
             for finger in active_fingers:
-                self.update_loaded_baseline(
-                    finger,
-                    now,
-                )
+
+                self.relative_slip[
+                    finger
+                ] = 0.0
+
+                self.slip_detected[
+                    finger
+                ] = False
+
+        # Grasp-Level Slip
 
         active_slip_sources = [
             finger
@@ -452,8 +814,8 @@ class GraspControlNode(Node):
             if self.slip_detected[finger]
         ]
 
-        grasp_slip = bool(
-            active_slip_sources
+        grasp_slip = (
+            len(active_slip_sources) > 0
         )
 
         new_grasp_slip = (
@@ -466,186 +828,312 @@ class GraspControlNode(Node):
             and self.grasp_slip_active
         )
 
-        # Learn Minimum Force
+        # Learn New Minimum
+
         if new_grasp_slip:
 
             for finger in active_fingers:
 
-                if not self.contact_detected[finger]:
+                if not self.contact_detected[
+                    finger
+                ]:
                     continue
 
-                if self.searching_minimum[finger]:
+                if self.searching_minimum[
+                    finger
+                ]:
 
-                    candidate = min(
-                        self.max_target_force,
+                    previous_minimum = (
+                        self.learned_min_force[
+                            finger
+                        ]
+                    )
+
+                    candidate_minimum = (
                         self.target_force[finger]
-                        + self.learning_margin,
+                        + self.learning_margin
+                    )
+
+                    candidate_minimum = min(
+                        candidate_minimum,
+                        self.max_target_force,
                     )
 
                     self.learned_min_force[
                         finger
                     ] = max(
-                        self.learned_min_force[
-                            finger
-                        ],
-                        candidate,
+                        previous_minimum,
+                        candidate_minimum,
                     )
 
                     self.searching_minimum[
                         finger
                     ] = False
 
-                    self.get_logger().info(
-                        f"{self.finger_names[finger]} "
-                        f"learned minimum: "
-                        f"{self.learned_min_force[finger]:.2f} N"
-                    )
+                    if (
+                        self.learned_min_force[
+                            finger
+                        ]
+                        > previous_minimum
+                    ):
 
-        # Increase Target During Slip
+                        self.get_logger().info(
+                            f"Learned new minimum "
+                            f"for "
+                            f"{self.sensor_names[finger]}: "
+                            f"{previous_minimum:.2f} N "
+                            f"-> "
+                            f"{self.learned_min_force[finger]:.2f} N"
+                        )
+
+        # Increase Force During Slip
+
         if grasp_slip:
 
             for finger in active_fingers:
 
-                if not self.contact_detected[finger]:
+                if not self.contact_detected[
+                    finger
+                ]:
                     continue
 
+                self.last_slip_time[
+                    finger
+                ] = current_time
+
+                time_since_increase = (
+                    current_time
+                    - self.last_increase_time[
+                        finger
+                    ]
+                )
+
                 if (
-                    now
-                    - self.last_increase_time[finger]
+                    time_since_increase
                     >= self.increase_cooldown
                 ):
 
-                    self.target_force[finger] = min(
+                    previous_target = (
+                        self.target_force[
+                            finger
+                        ]
+                    )
+
+                    self.target_force[
+                        finger
+                    ] = min(
                         self.max_target_force,
-                        self.target_force[finger]
+                        previous_target
                         + self.force_increment,
                     )
 
                     self.last_increase_time[
                         finger
-                    ] = now
+                    ] = current_time
 
-        # Slip Has Stopped
+                    if (
+                        self.target_force[
+                            finger
+                        ]
+                        > previous_target
+                    ):
+
+                        self.get_logger().info(
+                            f"Increasing "
+                            f"{self.sensor_names[finger]} "
+                            f"target force: "
+                            f"{previous_target:.2f} N "
+                            f"-> "
+                            f"{self.target_force[finger]:.2f} N"
+                        )
+
+        # Slip Cleared
+
         if slip_just_cleared:
 
             for finger in active_fingers:
 
-                if self.contact_detected[finger]:
+                if self.contact_detected[
+                    finger
+                ]:
+
                     self.last_slip_time[
                         finger
-                    ] = now
+                    ] = current_time
 
-        # Reduce Toward Learned Minimum
+        # Reduce Target Force
+
         if not grasp_slip:
 
             for finger in active_fingers:
 
-                if not self.contact_detected[finger]:
+                if not self.contact_detected[
+                    finger
+                ]:
                     continue
 
+                time_since_slip = (
+                    current_time
+                    - self.last_slip_time[
+                        finger
+                    ]
+                )
+
+                time_since_decrease = (
+                    current_time
+                    - self.last_decrease_time[
+                        finger
+                    ]
+                )
+
                 if (
-                    now
-                    - self.last_slip_time[finger]
+                    time_since_slip
                     < self.release_delay
                 ):
                     continue
 
                 if (
-                    now
-                    - self.last_decrease_time[finger]
+                    time_since_decrease
                     < self.decrease_cooldown
                 ):
                     continue
 
-                if (
-                    self.target_force[finger]
-                    > self.learned_min_force[finger]
-                ):
-
-                    self.target_force[finger] = max(
-                        self.learned_min_force[finger],
-                        self.target_force[finger]
-                        - self.force_decrement,
-                    )
-
-                    self.last_decrease_time[
+                minimum_target = (
+                    self.learned_min_force[
                         finger
-                    ] = now
+                    ]
+                )
+
+                previous_target = (
+                    self.target_force[
+                        finger
+                    ]
+                )
+
+                new_target = max(
+                    minimum_target,
+                    previous_target
+                    - self.force_decrement,
+                )
+
+                self.target_force[
+                    finger
+                ] = new_target
+
+                self.last_decrease_time[
+                    finger
+                ] = current_time
+
+                if (
+                    new_target
+                    < previous_target
+                ):
 
                     self.searching_minimum[
                         finger
                     ] = True
 
-        self.grasp_slip_active = grasp_slip
+                    self.get_logger().info(
+                        f"Reducing "
+                        f"{self.sensor_names[finger]} "
+                        f"target force: "
+                        f"{previous_target:.2f} N "
+                        f"-> "
+                        f"{new_target:.2f} N | "
+                        f"Minimum: "
+                        f"{minimum_target:.2f} N"
+                    )
+
+        self.grasp_slip_active = (
+            grasp_slip
+        )
 
         self.publish_outputs()
 
-    # Publishing
+    # Publish Outputs
 
     def publish_outputs(self):
 
-        target_msg = Float32MultiArray()
-
-        target_msg.data = [
-            float(value)
-            for value in self.target_force
-        ]
-
-        self.target_force_pub.publish(
-            target_msg
+        target_message = (
+            Float32MultiArray()
         )
 
-        slip_msg = Int32MultiArray()
-
-        slip_msg.data = [
-            int(value)
-            for value in self.slip_detected
+        target_message.data = [
+            float(value)
+            for value
+            in self.target_force
         ]
 
-        self.slip_detected_pub.publish(
-            slip_msg
+        self.target_force_publisher.publish(
+            target_message
         )
 
-        relative_msg = Float32MultiArray()
-
-        relative_msg.data = [
-            float(value)
-            for value in self.relative_slip
-        ]
-
-        self.relative_slip_pub.publish(
-            relative_msg
+        slip_message = (
+            Int32MultiArray()
         )
 
-        baseline_msg = Float32MultiArray()
-
-        baseline_msg.data = [
-            float(value)
-            for value in self.loaded_baseline
+        slip_message.data = [
+            1 if value else 0
+            for value
+            in self.slip_detected
         ]
 
-        self.loaded_baseline_pub.publish(
-            baseline_msg
+        self.slip_detected_publisher.publish(
+            slip_message
+        )
+
+        relative_message = (
+            Float32MultiArray()
+        )
+
+        relative_message.data = [
+            float(value)
+            for value
+            in self.relative_slip
+        ]
+
+        self.slip_relative_publisher.publish(
+            relative_message
+        )
+
+        baseline_message = (
+            Float32MultiArray()
+        )
+
+        baseline_message.data = [
+            float(value)
+            for value
+            in self.loaded_baseline
+        ]
+
+        self.slip_baseline_publisher.publish(
+            baseline_message
         )
 
 
 def main(args=None):
+
     rclpy.init(args=args)
 
     node = GraspControlNode()
 
     try:
+
         rclpy.spin(node)
 
     except KeyboardInterrupt:
+
         pass
 
     finally:
+
         node.destroy_node()
 
         if rclpy.ok():
+
             rclpy.shutdown()
 
 
 if __name__ == "__main__":
+
     main()
