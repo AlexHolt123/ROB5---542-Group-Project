@@ -106,22 +106,22 @@ def get_hardware_sensor_values():
     )
 
     fsr_index = read_mcp3208(
-        2,
+        5,
         CS_FSR
     )
 
     fsr_middle = read_mcp3208(
-        3,
-        CS_FSR
-    )
-
-    fsr_ring = read_mcp3208(
         4,
         CS_FSR
     )
 
+    fsr_ring = read_mcp3208(
+        3,
+        CS_FSR
+    )
+
     fsr_pinky = read_mcp3208(
-        5,
+        2,
         CS_FSR
     )
 
