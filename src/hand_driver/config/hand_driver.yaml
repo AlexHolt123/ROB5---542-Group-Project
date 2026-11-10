@@ -34,8 +34,7 @@ hand_driver_node:
     contact_loss_timeout: 0.30  # s
     command_timeout: 0.25       # s
     release_tolerance: 0.03
-    release_timeout: 5.0        # s
-    release_speed: 0.30         # normalized/s when opening (lower = gentler on the tendons)
+    release_timeout: 2.0        # s
     preshape_torque_nm: 0.25    # FROM OLD PROJECT (default in the old UI / _ensure_position_mode)
     approach_torque_nm: 0.15
     force_torque_nm: 0.40       # also used as the hard Current_Limit ceiling

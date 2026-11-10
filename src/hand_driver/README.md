@@ -64,7 +64,7 @@ OPEN ──close──▶ APPROACH ──target_force>0──▶ FORCE ──ope
 * **FORCE**: goal moves by `actuator_command × force_speed` per second, current
   limit `force_torque_nm`. The goal never runs more than `max_goal_lead` ahead of
   the measured position (anti wind-up).
-* **RELEASE**: back to preshape.
+* **RELEASE**: straight back to preshape (speed limited by `profile_velocity`).
 
 Only fingers in the active grasp mode close. The two abduction motors have no
 force sensor and always follow the preshape.
@@ -95,10 +95,10 @@ before it is fully closed, raise `calibration_torque_nm` (and/or
 ## Tendons going slack
 
 The motors are limited to `profile_velocity` (default 30 = ~7 rpm) and
-`profile_acceleration`, and the fingers open with a ramp (`release_speed`,
-normalized/s). If the strings still jump off the pulleys when opening, lower
-`profile_velocity` and `release_speed` in `config/hand_driver.yaml` (and
-check that the return springs are strong enough).
+`profile_acceleration`. When the hand opens, the goal jumps straight back to
+the preshape, so the opening speed is set by `profile_velocity`. If the strings
+jump off the pulleys when opening, lower `profile_velocity` in
+`config/hand_driver.yaml` (and check that the return springs are strong enough).
 
 ## Known limitations
 

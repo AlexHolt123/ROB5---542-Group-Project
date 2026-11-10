@@ -57,10 +57,7 @@ class DigitSettings:
     # RELEASE is done when the finger is this close to its preshape.
     release_tolerance: float = 0.03
     # RELEASE gives up waiting after this long [s].
-    release_timeout: float = 5.0
-    # How fast the goal moves back to the preshape when opening [normalized/s].
-    # Slow enough that the return springs can keep the tendon tight.
-    release_speed: float = 0.30
+    release_timeout: float = 2.0
     # Current limits per state [Nm] (converted to Goal_Current on the motor).
     preshape_torque_nm: float = 0.25
     approach_torque_nm: float = 0.15
@@ -162,13 +159,7 @@ class TactileDigit:
                                     measured)
 
         elif self.state == RELEASE:
-            # Ramp back to the preshape instead of jumping there, so the motor
-            # does not unwind the tendon faster than the springs open the finger.
-            step = s.release_speed * dt
-            if self.goal > self.preshape:
-                self.goal = max(self.preshape, self.goal - step)
-            else:
-                self.goal = min(self.preshape, self.goal + step)
+            self.goal = self.preshape
             self.torque_nm = s.preshape_torque_nm
             self._release_timer += dt
             if (abs(measured - self.preshape) <= s.release_tolerance
