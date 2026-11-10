@@ -66,14 +66,19 @@ def test_contact_lost_goes_back_to_approach():
     assert d.state == APPROACH
 
 
-def test_release_returns_to_open():
+def test_release_ramps_back_to_open():
     d = make()
     d.set_preshape(0.1)
     d.close(0.1)
-    d.step(DT, 0.4, 0.0, 0.0, 0.0)
+    d.goal = 0.6  # finger has closed to 0.6
     d.open()
     assert d.state == RELEASE
-    goal, _ = d.step(DT, 0.4, 0.0, 0.0, 0.0)
-    assert goal == 0.1 and d.state == RELEASE
-    d.step(DT, 0.11, 0.0, 0.0, 0.0)
+    goal, _ = d.step(DT, 0.6, 0.0, 0.0, 0.0)
+    # Moves toward the preshape by release_speed * dt, not in one jump.
+    assert abs((0.6 - goal) - DigitSettings().release_speed * DT) < 1e-9
+    for _ in range(200):
+        goal, _ = d.step(DT, goal, 0.0, 0.0, 0.0)
+        if d.state == OPEN:
+            break
     assert d.state == OPEN
+    assert abs(goal - 0.1) <= DigitSettings().release_tolerance

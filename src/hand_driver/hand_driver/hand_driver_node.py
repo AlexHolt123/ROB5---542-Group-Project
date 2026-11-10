@@ -77,6 +77,13 @@ class HandDriverNode(Node):
         self.baud = self.declare_parameter("baud", 9600).value
         self.rate_hz = self.declare_parameter("rate_hz", 20.0).value
         self.read_effort = self.declare_parameter("read_effort", False).value
+        # Max motor speed/acceleration. 0 would mean "no limit" on the motor,
+        # which unwinds the tendon faster than the springs can open the finger.
+        self.profile_velocity = int(self.declare_parameter("profile_velocity", 30).value)
+        self.profile_acceleration = int(self.declare_parameter("profile_acceleration", 10).value)
+        # Calibration: how hard and how long each digit may close (see calibration.py).
+        self.calibration_torque_nm = float(self.declare_parameter("calibration_torque_nm", 0.28).value)
+        self.calibration_timeout = float(self.declare_parameter("calibration_timeout", 6.0).value)
         cal_default = os.path.expanduser("~/.ros/hand_calibration.json")
         self.calibration_file = os.path.expanduser(
             self.declare_parameter("calibration_file", cal_default).value)
@@ -211,7 +218,13 @@ class HandDriverNode(Node):
 
         if not os.path.exists(self.calibration_file):
             self._set_status("CALIBRATING - hand must start fully open")
-        calibrator = legacy_calibrator.Calibrator(hand)
+        # NEW: closes to the limit like the old code, but does not unwind the
+        # tendon looking for an "open" limit (see calibration.py).
+        from hand_driver.calibration import TendonSafeCalibrator
+        calibrator = TendonSafeCalibrator(
+            hand, return_velocity=self.profile_velocity,
+            timeout_per_digit=self.calibration_timeout,
+            torque_nm=self.calibration_torque_nm)
         calibrator.calibrate_if_needed()
         with open(self.calibration_file) as f:
             return json.load(f)
@@ -232,6 +245,9 @@ class HandDriverNode(Node):
             motor.torque_enable()
             # <<< END FROM OLD PROJECT
             set_goal_current(motor, s.preshape_torque_nm)  # NEW
+            # NEW: limit speed and acceleration so the tendon never goes slack.
+            motor.write_control_table("Profile_Acceleration", self.profile_acceleration)
+            motor.write_control_table("Profile_Velocity", self.profile_velocity)
 
     # Position conversion --------------------------------------------------
 

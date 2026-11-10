@@ -18,6 +18,7 @@ the old project is wrapped in `>>> FROM OLD PROJECT` / `<<< END FROM OLD PROJECT
 | `hand_driver/legacy/*.py`, `legacy/DynamixelJSON/MX64.json` | **Copied from the old project, unchanged** except one import line in `controller.py` (marked `ROB5:`) |
 | `hand_driver/hand_driver_node.py` | **New**, with marked blocks from the old project: motor IDs (`motor_config.py`), Finger/Thumb setup (`hand.py`), motor setup (`calibrator.py`), position formula (`motion.py`), shutdown (`main.py`) |
 | `hand_driver/hand_layout.py` | **New**. Shared motor names (marked block from `motion_editor_gui.py`), finger order and grasp modes (mirror of our own `grasp_control_node.py`). Used by the driver, the simulator and `hand_ui` |
+| `hand_driver/calibration.py` | **New.** Subclass of the old `Calibrator` that only closes to the limit and then returns slowly (the old "open until stall" step unwinds the tendon) |
 | `hand_driver/motors.py` | **New**, with 2 marked blocks: torque constants and Nm→current formula (`motor_MX_64.py`) |
 | `hand_driver/tactile_digit.py` | **New**. Uses the old 0 = open / 1 = closed convention, no copied code |
 | `hand_driver/tactile_sim_node.py` | **New** |
@@ -84,9 +85,20 @@ ros2 run hand_driver hand_driver_node --ros-args \
   --params-file $(ros2 pkg prefix hand_driver)/share/hand_driver/config/hand_driver.yaml
 ```
 
-On first start with real motors the old calibration routine runs (the hand
-must be fully open) and saves `~/.ros/hand_calibration.json`. Delete that file
-to recalibrate.
+On first start with real motors the calibration runs and saves
+`~/.ros/hand_calibration.json`. **The hand must be fully open when it starts**:
+each digit closes until it stalls (old calibration code) and then returns
+slowly to where it started. Delete that file to recalibrate. If a digit stops
+before it is fully closed, raise `calibration_torque_nm` (and/or
+`calibration_timeout`) in `config/hand_driver.yaml`.
+
+## Tendons going slack
+
+The motors are limited to `profile_velocity` (default 30 = ~7 rpm) and
+`profile_acceleration`, and the fingers open with a ramp (`release_speed`,
+normalized/s). If the strings still jump off the pulleys when opening, lower
+`profile_velocity` and `release_speed` in `config/hand_driver.yaml` (and
+check that the return springs are strong enough).
 
 ## Known limitations
 
