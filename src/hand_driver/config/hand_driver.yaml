@@ -7,15 +7,19 @@ hand_driver_node:
   ros__parameters:
     sim: false
     port: /dev/ttyUSB0    # FROM OLD PROJECT (controller.py PORT_USB)
-    baud: 9600            # FROM OLD PROJECT (controller.py BAUD_RATE). 57600 or 1000000 is much faster (set in Dynamixel Wizard first).
+    baud: 1000000            # FROM OLD PROJECT (controller.py BAUD_RATE). 57600 or 1000000 is much faster (set in Dynamixel Wizard first).
     rate_hz: 20.0
     read_effort: false
-    profile_velocity: 30        # max motor speed, 0.229 rpm per unit (30 ~ 7 rpm). 0 = NO limit
-    profile_acceleration: 10    # max motor acceleration (214.577 rev/min^2 per unit)
+    # Max motor speed/acceleration for big jumps (Open hand, calibration, preview).
+    # 0 = no limit: the finger snaps back (like the old project).
+    # Grasping is gradual anyway (approach_speed / force_speed below).
+    # If the tendons go slack and jump off when opening, try e.g. 100 / 20.
+    profile_velocity: 0         # 0.229 rpm per unit (100 ~ 23 rpm). 0 = no limit
+    profile_acceleration: 0     # 214.577 rev/min^2 per unit. 0 = no limit
 
     # Calibration (runs when ~/.ros/hand_calibration.json does not exist)
-    calibration_torque_nm: 0.40 # how hard each digit closes. Raise if fingers stop before fully closed (old fixed value: 0.28)
-    calibration_timeout: 6.0    # s per digit (old value: 3.0)
+    calibration_torque_nm: 0.60 # how hard each digit closes. Raise if fingers stop before fully closed (old fixed value: 0.28)
+    calibration_timeout: 6.0    # s per digit (old value: 3.0). Raise if profile_velocity is set low
     grasp_mode: 1         # Must match grasp_control_node's default (1 = Cable Pinch)
 
     motor_ids:            # Measured on our hand (09-11-2026)
@@ -35,6 +39,6 @@ hand_driver_node:
     command_timeout: 0.25       # s
     release_tolerance: 0.03
     release_timeout: 2.0        # s
-    preshape_torque_nm: 0.25    # FROM OLD PROJECT (default in the old UI / _ensure_position_mode)
+    preshape_torque_nm: 0.60    # FROM OLD PROJECT (default in the old UI / _ensure_position_mode)
     approach_torque_nm: 0.15
-    force_torque_nm: 0.40       # also used as the hard Current_Limit ceiling
+    force_torque_nm: 0.60       # also used as the hard Current_Limit ceiling

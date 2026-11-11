@@ -77,10 +77,10 @@ class HandDriverNode(Node):
         self.baud = self.declare_parameter("baud", 9600).value
         self.rate_hz = self.declare_parameter("rate_hz", 20.0).value
         self.read_effort = self.declare_parameter("read_effort", False).value
-        # Max motor speed/acceleration. 0 would mean "no limit" on the motor,
-        # which unwinds the tendon faster than the springs can open the finger.
-        self.profile_velocity = int(self.declare_parameter("profile_velocity", 30).value)
-        self.profile_acceleration = int(self.declare_parameter("profile_acceleration", 10).value)
+        # Max motor speed/acceleration for big jumps (open, calibration, preview).
+        # 0 = no limit. Grasping is gradual anyway (approach_speed/force_speed).
+        self.profile_velocity = int(self.declare_parameter("profile_velocity", 0).value)
+        self.profile_acceleration = int(self.declare_parameter("profile_acceleration", 0).value)
         # Calibration: how hard and how long each digit may close (see calibration.py).
         self.calibration_torque_nm = float(self.declare_parameter("calibration_torque_nm", 0.28).value)
         self.calibration_timeout = float(self.declare_parameter("calibration_timeout", 6.0).value)
@@ -222,7 +222,7 @@ class HandDriverNode(Node):
         # tendon looking for an "open" limit (see calibration.py).
         from hand_driver.calibration import TendonSafeCalibrator
         calibrator = TendonSafeCalibrator(
-            hand, return_velocity=self.profile_velocity,
+            hand, velocity=self.profile_velocity,
             timeout_per_digit=self.calibration_timeout,
             torque_nm=self.calibration_torque_nm)
         calibrator.calibrate_if_needed()

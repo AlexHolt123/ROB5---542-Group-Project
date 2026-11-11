@@ -64,7 +64,7 @@ OPEN ──close──▶ APPROACH ──target_force>0──▶ FORCE ──ope
 * **FORCE**: goal moves by `actuator_command × force_speed` per second, current
   limit `force_torque_nm`. The goal never runs more than `max_goal_lead` ahead of
   the measured position (anti wind-up).
-* **RELEASE**: straight back to preshape (speed limited by `profile_velocity`).
+* **RELEASE**: straight back to preshape (only limited by `profile_velocity`, default no limit).
 
 Only fingers in the active grasp mode close. The two abduction motors have no
 force sensor and always follow the preshape.
@@ -87,18 +87,19 @@ ros2 run hand_driver hand_driver_node --ros-args \
 
 On first start with real motors the calibration runs and saves
 `~/.ros/hand_calibration.json`. **The hand must be fully open when it starts**:
-each digit closes until it stalls (old calibration code) and then returns
-slowly to where it started. Delete that file to recalibrate. If a digit stops
+each digit closes until it stalls (old calibration code) and then returns to
+where it started, at the same `profile_velocity` as normal operation. Delete that file to recalibrate. If a digit stops
 before it is fully closed, raise `calibration_torque_nm` (and/or
 `calibration_timeout`) in `config/hand_driver.yaml`.
 
-## Tendons going slack
+## Opening speed and tendons
 
-The motors are limited to `profile_velocity` (default 30 = ~7 rpm) and
-`profile_acceleration`. When the hand opens, the goal jumps straight back to
-the preshape, so the opening speed is set by `profile_velocity`. If the strings
-jump off the pulleys when opening, lower `profile_velocity` in
-`config/hand_driver.yaml` (and check that the return springs are strong enough).
+`profile_velocity` / `profile_acceleration` (default 0 = no limit, like the old
+project) limit the motor speed for big jumps: Open hand, calibration and
+preview. Grasping is always gradual (`approach_speed`, `force_speed`). If the
+tendons go slack and jump off the pulleys when the hand opens, set e.g.
+`profile_velocity: 100` and `profile_acceleration: 20` in
+`config/hand_driver.yaml` (and check the return springs).
 
 ## Known limitations
 
