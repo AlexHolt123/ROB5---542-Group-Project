@@ -97,6 +97,14 @@ class TactileProcessingNode(Node):
             qos_profile_sensor_data
         )
 
+        # ROB5 hand_ui CHANGE: 1 = piezo ADC clipped (slip value unreliable),
+        # order Thumb, Index, Middle, Ring, Pinky
+        self.clipped_publisher = self.create_publisher(
+            Int32MultiArray,
+            "/tactile/piezo_clipped",
+            qos_profile_sensor_data
+        )
+
 
 
         # Sensor Groups
@@ -242,6 +250,18 @@ class TactileProcessingNode(Node):
 
         self.force_publisher.publish(
             force_message
+        )
+
+        # ROB5 hand_ui CHANGE
+        clipped_message = Int32MultiArray()
+
+        clipped_message.data = [
+            int(processed[sensor_name]["clipped"])
+            for sensor_name in self.piezo_sensors
+        ]
+
+        self.clipped_publisher.publish(
+            clipped_message
         )
 
 

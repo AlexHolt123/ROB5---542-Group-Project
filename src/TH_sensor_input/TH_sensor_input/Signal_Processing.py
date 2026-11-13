@@ -19,6 +19,41 @@ class SignalProcessing:
         self.envelope_cutoff = 6.0
 
 
+        # ROB5 hand_ui CHANGE: Notch Filters
+        # The piezo inputs pick up 50 Hz hum from the mains (and its harmonics)
+        # with an amplitude of several hundred ADC counts. That is inside the
+        # 10-80 Hz band above, so before this change most of slip_magnitude
+        # was hum. A notch removes only a narrow band around each frequency
+        # and leaves the rest of the signal alone.
+        # Harmonics at or above the Nyquist frequency (sample_rate / 2) are
+        # skipped; at 250 Hz, 150 Hz folds onto 100 Hz, which is notched anyway.
+
+        self.notch_frequencies = [
+            frequency
+            for frequency in (50.0, 100.0, 150.0)
+            if frequency < 0.5 * sample_rate
+        ]
+
+        # Q = centre frequency / width. Q 5 at 250 Hz: 50 Hz is removed,
+        # 48 / 52 Hz are halved, 40 / 60 Hz pass at ~94 %, 30 / 70 Hz at ~98 %
+        self.notch_q = 5.0
+
+        self.notch_coefficients = [
+            self.notch_filter_coefficients(frequency, self.notch_q)
+            for frequency in self.notch_frequencies
+        ]
+
+
+        # ROB5 hand_ui CHANGE: Clip Detection
+        # When the ADC hits 0 or 4095 the true signal is unknown, so the slip
+        # value is not trustworthy (e.g. a human finger on the piezo). The
+        # flag stays on for clip_hold_seconds after the last clipped sample.
+
+        self.clip_low = 10
+        self.clip_high = 4085
+        self.clip_hold_seconds = 0.2
+
+
         hp_rc = (
             1.0
             / (2.0 * math.pi * self.hp_cutoff)
@@ -87,6 +122,9 @@ class SignalProcessing:
 
         self.calibration_complete = {}
 
+        self.notch_state = {}        # ROB5 hand_ui CHANGE
+        self.clip_hold = {}          # ROB5 hand_ui CHANGE
+
 
         for sensor_id, sensor in SENSORS.items():
 
@@ -131,6 +169,15 @@ class SignalProcessing:
                     sensor_name
                 ] = False
 
+                # ROB5 hand_ui CHANGE
+                self.notch_state[
+                    sensor_name
+                ] = None
+
+                self.clip_hold[
+                    sensor_name
+                ] = 0
+
 
         # FSR Calibration
 
@@ -164,6 +211,91 @@ class SignalProcessing:
             # 718 g
             (3713.3, 7.04258)
         ]
+
+
+    # ROB5 hand_ui CHANGE: Notch Filter
+
+    def notch_filter_coefficients(self, frequency, q):
+
+        # Standard second-order (biquad) notch
+        # Gain 0 at the frequency, ~1 away from it.
+
+        w0 = 2.0 * math.pi * frequency / self.sample_rate
+        alpha = math.sin(w0) / (2.0 * q)
+        cos_w0 = math.cos(w0)
+
+        a0 = 1.0 + alpha
+
+        b0 = 1.0 / a0
+        b1 = -2.0 * cos_w0 / a0
+        b2 = 1.0 / a0
+        a1 = -2.0 * cos_w0 / a0
+        a2 = (1.0 - alpha) / a0
+
+        return (b0, b1, b2, a1, a2)
+
+
+    def apply_notch_filters(self, sensor_name, value):
+
+        states = self.notch_state[sensor_name]
+
+        # First sample: start every filter as if the input had always been
+        # this value (a notch passes DC unchanged), so there is no startup jump
+
+        if states is None:
+
+            states = [
+                [value, value, value, value]
+                for _ in self.notch_coefficients
+            ]
+
+            self.notch_state[sensor_name] = states
+
+
+        for (b0, b1, b2, a1, a2), state in zip(
+            self.notch_coefficients,
+            states
+        ):
+
+            x1, x2, y1, y2 = state
+
+            output = (
+                b0 * value
+                + b1 * x1
+                + b2 * x2
+                - a1 * y1
+                - a2 * y2
+            )
+
+            state[0] = value
+            state[1] = x1
+            state[2] = output
+            state[3] = y1
+
+            value = output
+
+
+        return value
+
+
+    def update_clip_flag(self, sensor_name, raw_value):
+
+        if (
+            raw_value <= self.clip_low
+            or raw_value >= self.clip_high
+        ):
+
+            self.clip_hold[sensor_name] = int(
+                self.clip_hold_seconds
+                * self.sample_rate
+            )
+
+        elif self.clip_hold[sensor_name] > 0:
+
+            self.clip_hold[sensor_name] -= 1
+
+
+        return self.clip_hold[sensor_name] > 0
 
 
     # ADC To Force
@@ -251,6 +383,21 @@ class SignalProcessing:
         )
 
 
+        # ROB5 hand_ui CHANGE: clip flag from the raw value, then remove the
+        # mains noise. Everything below works on filtered_value instead of
+        # raw_value (the high-pass filter used raw_value before).
+
+        clipped = self.update_clip_flag(
+            sensor_name,
+            raw_value
+        )
+
+        filtered_value = self.apply_notch_filters(
+            sensor_name,
+            raw_value
+        )
+
+
         # First Sample
 
         if (
@@ -262,13 +409,14 @@ class SignalProcessing:
 
             self.previous_input[
                 sensor_name
-            ] = raw_value
+            ] = filtered_value
 
 
             return {
                 "raw": raw_value,
                 "bandpass": 0.0,
-                "slip_magnitude": 0.0
+                "slip_magnitude": 0.0,
+                "clipped": clipped
             }
 
 
@@ -280,7 +428,7 @@ class SignalProcessing:
                 self.previous_hp[
                     sensor_name
                 ]
-                + raw_value
+                + filtered_value
                 - self.previous_input[
                     sensor_name
                 ]
@@ -290,7 +438,7 @@ class SignalProcessing:
 
         self.previous_input[
             sensor_name
-        ] = raw_value
+        ] = filtered_value
 
         self.previous_hp[
             sensor_name
@@ -365,7 +513,8 @@ class SignalProcessing:
             return {
                 "raw": raw_value,
                 "bandpass": band_pass,
-                "slip_magnitude": 0.0
+                "slip_magnitude": 0.0,
+                "clipped": clipped
             }
 
 
@@ -374,6 +523,17 @@ class SignalProcessing:
         if not self.calibration_complete[
             sensor_name
         ]:
+
+            # ROB5 hand_ui CHANGE: a clipped sample is not idle noise,
+            # so it is not used for the noise floor
+            if clipped:
+
+                return {
+                    "raw": raw_value,
+                    "bandpass": band_pass,
+                    "slip_magnitude": 0.0,
+                    "clipped": clipped
+                }
 
             self.noise_sum[
                 sensor_name
@@ -418,7 +578,8 @@ class SignalProcessing:
             return {
                 "raw": raw_value,
                 "bandpass": band_pass,
-                "slip_magnitude": 0.0
+                "slip_magnitude": 0.0,
+                "clipped": clipped
             }
 
 
@@ -446,7 +607,8 @@ class SignalProcessing:
         return {
             "raw": raw_value,
             "bandpass": band_pass,
-            "slip_magnitude": corrected_slip
+            "slip_magnitude": corrected_slip,
+            "clipped": clipped
         }
 
 
