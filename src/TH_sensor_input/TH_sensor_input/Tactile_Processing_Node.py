@@ -28,7 +28,18 @@ class TactileProcessingNode(Node):
         # Settings
 
 
-        self.sample_rate = 500
+        # ROB5 hand_ui CHANGE: was a fixed 500. The Pico never reached 500 Hz
+        # (measured ~333 Hz), so every filter cutoff was off by a factor 2/3.
+        # Must match SAMPLE_RATE_HZ in raspberry_pi_firmware/main.py (250).
+        # Can be overridden with: --ros-args -p sample_rate:=<Hz>
+        self.sample_rate = float(
+            self.declare_parameter("sample_rate", 250.0).value
+        )
+
+        self.get_logger().info(
+            f"Signal processing assumes {self.sample_rate:.0f} Hz "
+            f"(must match SAMPLE_RATE_HZ in the Pico firmware)"
+        )
 
 
 
