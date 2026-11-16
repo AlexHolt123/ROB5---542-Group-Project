@@ -642,6 +642,11 @@ class GraspControlNode(Node):
             for finger in active_fingers
             if finger in self.FORCE_FEEDBACK_FINGERS
         ]
+        slip_fingers = (
+            [self.THUMB]
+            if self.grasp_mode == 1
+            else active_fingers
+        )
 
         # Contact Detection
 
@@ -826,7 +831,7 @@ class GraspControlNode(Node):
 
         active_slip_sources = [
             finger
-            for finger in active_fingers
+            for finger in slip_fingers
             if self.slip_detected[finger]
         ]
 
