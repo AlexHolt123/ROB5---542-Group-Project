@@ -36,6 +36,16 @@ class ForceControllerNode(Node):
 
         self.max_command = 1.0
 
+        # The thumb follows force-feedback fingers but needs less travel to
+        # keep the pinch cable aligned.
+        self.thumb_command_scale = float(
+            self.declare_parameter("thumb_command_scale", 0.5).value
+        )
+        self.thumb_command_scale = max(
+            0.0,
+            min(1.0, self.thumb_command_scale),
+        )
+
         #Input Watchdog
 
         self.watchdog_timeout = 0.25
@@ -327,10 +337,13 @@ class ForceControllerNode(Node):
                 if self.latest_target_force[i] > 0.0
             ]
             if feedback_commands:
-                commands[self.THUMB] = (
+                reference_command = (
                     max(feedback_commands)
                     if max(feedback_commands) > 0.0
                     else min(feedback_commands)
+                )
+                commands[self.THUMB] = (
+                    reference_command * self.thumb_command_scale
                 )
 
         self.actuator_command = commands
