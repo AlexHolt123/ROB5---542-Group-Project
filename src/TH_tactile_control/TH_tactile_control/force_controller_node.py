@@ -9,6 +9,8 @@ from std_msgs.msg import Float32MultiArray
 
 class ForceControllerNode(Node): 
 
+    THUMB = 0
+
     def __init__(self):
 
         super().__init__("force_controller_node")
@@ -248,7 +250,14 @@ class ForceControllerNode(Node):
         #Force Control
 
 
+        commands = [0.0] * 5
+
         for i in range(5):
+
+            if i == self.THUMB:
+                # The thumb has no force-feedback measurement.
+                self.force_error[i] = 0.0
+                continue
 
             target_force = (
                 self.latest_target_force[i]
@@ -264,7 +273,7 @@ class ForceControllerNode(Node):
 
                 self.force_error[i] = 0.0
 
-                self.actuator_command[i] = 0.0
+                commands[i] = 0.0
 
                 continue
 
@@ -304,9 +313,27 @@ class ForceControllerNode(Node):
             )
 
 
-            self.actuator_command[i] = (
+            commands[i] = (
                 command
             )
+
+        # The thumb has no force sensor. It follows the strongest active
+        # force-feedback command; its piezo signal is handled by the grasp
+        # controller as a slip source.
+        if self.latest_target_force[self.THUMB] > 0.0:
+            feedback_commands = [
+                commands[i]
+                for i in range(1, 5)
+                if self.latest_target_force[i] > 0.0
+            ]
+            if feedback_commands:
+                commands[self.THUMB] = (
+                    max(feedback_commands)
+                    if max(feedback_commands) > 0.0
+                    else min(feedback_commands)
+                )
+
+        self.actuator_command = commands
 
         #Publish
 
@@ -428,5 +455,3 @@ if __name__ == "__main__":
 
 
             
-
-
