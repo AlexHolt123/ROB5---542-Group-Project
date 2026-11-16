@@ -78,10 +78,13 @@ class ForceControllerNode(Node):
         )
 
 
+        # ROB5 hand_ui CHANGE: was "/tactile/force". grasp_control_node
+        # publishes the force each finger should be controlled with (in Cable
+        # Pinch both thumb and index use the index FSR, see force_source).
         self.force_subscription = (
             self.create_subscription(
                 Float32MultiArray,
-                "/tactile/force",
+                "/tactile/grasp_force",
                 self.force_callback,
                 qos_profile_sensor_data
             )
