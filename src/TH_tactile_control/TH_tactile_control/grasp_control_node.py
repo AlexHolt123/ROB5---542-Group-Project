@@ -11,6 +11,11 @@ from std_msgs.msg import Int32MultiArray
 
 class GraspControlNode(Node):
 
+    # The thumb sensor is piezo-only: it can detect slip, but its force
+    # reading is not a valid contact/force-feedback measurement.
+    THUMB = 0
+    FORCE_FEEDBACK_FINGERS = (1, 2, 3, 4)
+
     def __init__(self):
         super().__init__("grasp_control_node")
 
@@ -682,6 +687,16 @@ class GraspControlNode(Node):
         active_set = set(
             active_fingers
         )
+        force_feedback_fingers = [
+            finger
+            for finger in active_fingers
+            if finger in self.FORCE_FEEDBACK_FINGERS
+        ]
+        slip_fingers = (
+            [self.THUMB]
+            if self.grasp_mode == 1
+            else active_fingers
+        )
 
         # Contact Detection
 
@@ -712,6 +727,12 @@ class GraspControlNode(Node):
                     self.sensor_source(finger, "force_source")
                 ]
             )
+
+            if finger == self.THUMB:
+                # Thumb has no usable FSR. Its contact/force state is
+                # represented by the force-feedback fingers below.
+                self.reset_force_state(finger)
+                continue
 
             if self.contact_detected[finger]:
 
@@ -863,7 +884,7 @@ class GraspControlNode(Node):
 
         active_slip_sources = [
             finger
-            for finger in active_fingers
+            for finger in slip_fingers
             if self.slip_detected[finger]
         ]
 
@@ -885,7 +906,7 @@ class GraspControlNode(Node):
 
         if new_grasp_slip:
 
-            for finger in active_fingers:
+            for finger in force_feedback_fingers:
 
                 if not self.contact_detected[
                     finger
@@ -943,7 +964,7 @@ class GraspControlNode(Node):
 
         if grasp_slip:
 
-            for finger in active_fingers:
+            for finger in force_feedback_fingers:
 
                 if not self.contact_detected[
                     finger
@@ -1004,7 +1025,7 @@ class GraspControlNode(Node):
 
         if slip_just_cleared:
 
-            for finger in active_fingers:
+            for finger in force_feedback_fingers:
 
                 if self.contact_detected[
                     finger
@@ -1100,6 +1121,19 @@ class GraspControlNode(Node):
         self.grasp_slip_active = (
             grasp_slip
         )
+
+        # The thumb is an actuator and slip sensor, not a force-feedback
+        # channel. Give it a positive target while any force-sensing active
+        # finger is in contact so the hand driver's thumb enters FORCE.
+        thumb_target = max(
+            (
+                self.target_force[finger]
+                for finger in force_feedback_fingers
+                if self.contact_detected[finger]
+            ),
+            default=0.0,
+        )
+        self.target_force[self.THUMB] = thumb_target
 
         self.publish_outputs()
 
