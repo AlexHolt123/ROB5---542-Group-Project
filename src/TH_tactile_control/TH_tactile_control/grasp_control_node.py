@@ -11,6 +11,11 @@ from std_msgs.msg import Int32MultiArray
 
 class GraspControlNode(Node):
 
+    # The thumb sensor is piezo-only: it can detect slip, but its force
+    # reading is not a valid contact/force-feedback measurement.
+    THUMB = 0
+    FORCE_FEEDBACK_FINGERS = (1, 2, 3, 4)
+
     def __init__(self):
         super().__init__("grasp_control_node")
 
@@ -24,10 +29,22 @@ class GraspControlNode(Node):
             "Pinky",
         ]
 
+        # ROB5 hand_ui CHANGE: "force_source" / "slip_source"
+        # Which sensor each finger uses, if it is not its own.
+        # Cable Pinch: only the index tip has a force sensor (FSR) and only
+        # the thumb tip has a slip sensor (piezo); the other two sensors sit
+        # on another joint and never touch the cable. In a pinch both
+        # fingers press on the same cable, so the index FSR measures the
+        # grip force of both fingers, and the thumb piezo sees the slip of
+        # both. So both fingers use index force (1) and thumb slip (0).
+        # Fingers not listed use their own sensors (as before).
+
         self.grasp_modes = {
             1: {
                 "name": "Cable Pinch",
                 "active_fingers": [0, 1],
+                "force_source": {0: 1, 1: 1},
+                "slip_source": {0: 0, 1: 0},
             },
             2: {
                 "name": "Can Palm Grasp",
@@ -274,6 +291,16 @@ class GraspControlNode(Node):
             10,
         )
 
+        # ROB5 hand_ui CHANGE: the force each finger is controlled with,
+        # after force_source (see grasp_modes). force_controller_node uses
+        # this instead of /tactile/force.
+
+        self.grasp_force_publisher = self.create_publisher(
+            Float32MultiArray,
+            "/tactile/grasp_force",
+            10,
+        )
+
         # Control Loop
 
         self.control_timer = self.create_timer(
@@ -349,6 +376,31 @@ class GraspControlNode(Node):
             / 1_000_000_000.0
         )
 
+    # ROB5 hand_ui CHANGE: Sensor Sources
+
+    def sensor_source(self, finger, kind):
+
+        # kind is "force_source" or "slip_source"
+
+        sources = self.grasp_modes[
+            self.grasp_mode
+        ].get(kind, {})
+
+        return sources.get(finger, finger)
+
+
+    def grasp_force(self):
+
+        # Measured force per finger, taken from its force_source
+
+        return [
+            self.latest_force[
+                self.sensor_source(finger, "force_source")
+            ]
+            for finger in range(5)
+        ]
+
+
     # Reset Force State
 
     def reset_force_state(self, finger):
@@ -415,7 +467,10 @@ class GraspControlNode(Node):
         current_time,
     ):
 
-        piezo_value = self.latest_slip[finger]
+        # ROB5 hand_ui CHANGE: slip_source (was latest_slip[finger])
+        piezo_value = self.latest_slip[
+            self.sensor_source(finger, "slip_source")
+        ]
 
         if self.baseline_start_time[finger] is None:
 
@@ -632,6 +687,16 @@ class GraspControlNode(Node):
         active_set = set(
             active_fingers
         )
+        force_feedback_fingers = [
+            finger
+            for finger in active_fingers
+            if finger in self.FORCE_FEEDBACK_FINGERS
+        ]
+        slip_fingers = (
+            [self.THUMB]
+            if self.grasp_mode == 1
+            else active_fingers
+        )
 
         # Contact Detection
 
@@ -656,9 +721,18 @@ class GraspControlNode(Node):
 
                 continue
 
+            # ROB5 hand_ui CHANGE: force_source (was latest_force[finger])
             measured_force = (
-                self.latest_force[finger]
+                self.latest_force[
+                    self.sensor_source(finger, "force_source")
+                ]
             )
+
+            if finger == self.THUMB:
+                # Thumb has no usable FSR. Its contact/force state is
+                # represented by the force-feedback fingers below.
+                self.reset_force_state(finger)
+                continue
 
             if self.contact_detected[finger]:
 
@@ -810,7 +884,7 @@ class GraspControlNode(Node):
 
         active_slip_sources = [
             finger
-            for finger in active_fingers
+            for finger in slip_fingers
             if self.slip_detected[finger]
         ]
 
@@ -832,7 +906,7 @@ class GraspControlNode(Node):
 
         if new_grasp_slip:
 
-            for finger in active_fingers:
+            for finger in force_feedback_fingers:
 
                 if not self.contact_detected[
                     finger
@@ -890,7 +964,7 @@ class GraspControlNode(Node):
 
         if grasp_slip:
 
-            for finger in active_fingers:
+            for finger in force_feedback_fingers:
 
                 if not self.contact_detected[
                     finger
@@ -951,7 +1025,7 @@ class GraspControlNode(Node):
 
         if slip_just_cleared:
 
-            for finger in active_fingers:
+            for finger in force_feedback_fingers:
 
                 if self.contact_detected[
                     finger
@@ -1048,6 +1122,19 @@ class GraspControlNode(Node):
             grasp_slip
         )
 
+        # The thumb is an actuator and slip sensor, not a force-feedback
+        # channel. Give it a positive target while any force-sensing active
+        # finger is in contact so the hand driver's thumb enters FORCE.
+        thumb_target = max(
+            (
+                self.target_force[finger]
+                for finger in force_feedback_fingers
+                if self.contact_detected[finger]
+            ),
+            default=0.0,
+        )
+        self.target_force[self.THUMB] = thumb_target
+
         self.publish_outputs()
 
     # Publish Outputs
@@ -1108,6 +1195,21 @@ class GraspControlNode(Node):
 
         self.slip_baseline_publisher.publish(
             baseline_message
+        )
+
+        # ROB5 hand_ui CHANGE
+        grasp_force_message = (
+            Float32MultiArray()
+        )
+
+        grasp_force_message.data = [
+            float(value)
+            for value
+            in self.grasp_force()
+        ]
+
+        self.grasp_force_publisher.publish(
+            grasp_force_message
         )
 
 

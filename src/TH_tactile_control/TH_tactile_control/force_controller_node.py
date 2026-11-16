@@ -9,6 +9,8 @@ from std_msgs.msg import Float32MultiArray
 
 class ForceControllerNode(Node): 
 
+    THUMB = 0
+
     def __init__(self):
 
         super().__init__("force_controller_node")
@@ -33,6 +35,16 @@ class ForceControllerNode(Node):
         self.force_deadband = 0.05
 
         self.max_command = 1.0
+
+        # The thumb follows force-feedback fingers but needs less travel to
+        # keep the pinch cable aligned.
+        self.thumb_command_scale = float(
+            self.declare_parameter("thumb_command_scale", 0.5).value
+        )
+        self.thumb_command_scale = max(
+            0.0,
+            min(1.0, self.thumb_command_scale),
+        )
 
         #Input Watchdog
 
@@ -78,10 +90,13 @@ class ForceControllerNode(Node):
         )
 
 
+        # ROB5 hand_ui CHANGE: was "/tactile/force". grasp_control_node
+        # publishes the force each finger should be controlled with (in Cable
+        # Pinch both thumb and index use the index FSR, see force_source).
         self.force_subscription = (
             self.create_subscription(
                 Float32MultiArray,
-                "/tactile/force",
+                "/tactile/grasp_force",
                 self.force_callback,
                 qos_profile_sensor_data
             )
@@ -248,7 +263,14 @@ class ForceControllerNode(Node):
         #Force Control
 
 
+        commands = [0.0] * 5
+
         for i in range(5):
+
+            if i == self.THUMB:
+                # The thumb has no force-feedback measurement.
+                self.force_error[i] = 0.0
+                continue
 
             target_force = (
                 self.latest_target_force[i]
@@ -264,7 +286,7 @@ class ForceControllerNode(Node):
 
                 self.force_error[i] = 0.0
 
-                self.actuator_command[i] = 0.0
+                commands[i] = 0.0
 
                 continue
 
@@ -304,9 +326,30 @@ class ForceControllerNode(Node):
             )
 
 
-            self.actuator_command[i] = (
+            commands[i] = (
                 command
             )
+
+        # The thumb has no force sensor. It follows the strongest active
+        # force-feedback command; its piezo signal is handled by the grasp
+        # controller as a slip source.
+        if self.latest_target_force[self.THUMB] > 0.0:
+            feedback_commands = [
+                commands[i]
+                for i in range(1, 5)
+                if self.latest_target_force[i] > 0.0
+            ]
+            if feedback_commands:
+                reference_command = (
+                    max(feedback_commands)
+                    if max(feedback_commands) > 0.0
+                    else min(feedback_commands)
+                )
+                commands[self.THUMB] = (
+                    reference_command * self.thumb_command_scale
+                )
+
+        self.actuator_command = commands
 
         #Publish
 
@@ -428,5 +471,3 @@ if __name__ == "__main__":
 
 
             
-
-

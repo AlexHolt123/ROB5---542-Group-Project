@@ -21,6 +21,7 @@ wrapped in `>>> FROM OLD PROJECT` / `<<< END FROM OLD PROJECT`.
 | `hand_ui/legacy_adapters.py` | **New.** Subclasses of the old `MotionPlayer`, `KeyframeEditor` and `MotionEditorWindow` that only replace the methods that drove the motors |
 | `hand_ui/ros_bridge.py` | **New.** The ROS node of the UI (runs in a background thread) |
 | `hand_ui/grasp_tab.py` | **New.** Grasp tab |
+| `hand_ui/pose_box.py` | **New.** Cable Pinch start pose box in the Grasp tab. Saves with the old `MotionLibrary` |
 | `hand_ui/sensor_tab.py` | **New.** Sensors tab (same idea as our `TH_sensor_input/Signal_Plotting.py`) |
 | `hand_ui/hand_ui_node.py` | **New**, with one marked block based on the old `launch_motion_editor` |
 | `test/`, `setup.py`, `setup.cfg`, `package.xml`, `README.md` | **New** |
@@ -29,7 +30,7 @@ wrapped in `>>> FROM OLD PROJECT` / `<<< END FROM OLD PROJECT`.
 
 | Tab | What it does | Origin |
 |---|---|---|
-| **Grasp** | Choose grasp mode, Close / Open / Emergency stop / Enable. Per finger: state, force, target force, error, command, slip lamp, position | New |
+| **Grasp** | Choose grasp mode, Close / Open / Emergency stop / Enable. Per finger: state, force, target force, error, command, slip lamp, position. For Cable Pinch also the saved start pose (see below) | New |
 | **Preshape Editor** | The old keyframe editor. Sliders set the start pose of all 7 motors; *Preview on Gripper* sends it to the hand. Torque fields are hidden (tactile control decides the force). New *Send live* checkbox | Old, adapted |
 | **Preshape Library** | The old motion library: save, load, delete, play | Old, unchanged |
 | **Sensors** | Rolling 10 s plots of force + target force, slip magnitude and actuator command for all 5 fingers | New |
@@ -41,6 +42,26 @@ Preview*) are the old window's and work on the Preshape Editor's keyframes.
 press *Close hand*, the fingers in the grasp mode start from their preshape,
 close until contact, and then the tactile controller takes over. The two
 abduction motors (no force sensors) always stay at their preshape.
+
+### Cable Pinch start pose
+
+Cable Pinch has to start from exactly the same pose every time, so the Grasp
+tab shows a start pose box when Cable Pinch is selected:
+
+* 7 sliders (0 = open, 1 = closed, steps of 0.001), with the value and the
+  measured position next to each. Fine adjust: click a slider, then arrow
+  keys (0.001) or Page Up/Down (0.01).
+* *Use current hand position* copies the measured positions into the fields.
+* *Send live* moves the hand while you drag the sliders.
+* *Go to saved start pose* loads the **saved** pose (not what the sliders
+  show right now), releases a running grasp and moves the hand there; the
+  text below the buttons says when all 7 motors are there. **Press it before
+  *Close hand*.** *Open hand* goes back to it.
+* *Save* stores it as the preset **"Cable Pinch"** in the Preshape Library, so
+  it can also be opened in the Preshape Editor. *Reload* loads it again
+  after editing it there.
+
+The pose is in calibrated 0..1 values. After a new calibration, check it.
 
 ## Topics
 
