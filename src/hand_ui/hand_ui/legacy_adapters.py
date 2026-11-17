@@ -93,8 +93,6 @@ class RosKeyframeEditor(legacy_gui.KeyframeEditor):
         if self.current_keyframe_index < len(self.keyframes):
             positions = self.keyframes[self.current_keyframe_index][1]
             self.hand.bridge.publish_preshape(positions)
-            if "thumb_flexion" in positions:
-                self.hand.bridge.publish_manual_preshape_override("thumb_flexion")
 
 
 class RosMotionEditorWindow(legacy_gui.MotionEditorWindow):
