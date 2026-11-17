@@ -113,9 +113,9 @@ class HandDriverNode(Node):
                 self.declare_parameter("keyframe_thumb_scale", 0.2).value
             )),
         )
-        self.keyframe_index_lead = max(
+        self.keyframe_index_delay = max(
             0.0,
-            float(self.declare_parameter("keyframe_index_lead", 0.02).value),
+            float(self.declare_parameter("keyframe_index_delay", 0.01).value),
         )
 
         # Status publisher first, so startup problems are visible in the UI.
@@ -153,6 +153,8 @@ class HandDriverNode(Node):
         self.estopped = False
         self.keyframe_targets = None
         self.keyframe_alignment_reference = None
+        self.keyframe_index_goal = None
+        self.keyframe_index_goal_time = None
 
         # ROS interfaces --------------------------------------------------
         self.create_subscription(Float32MultiArray, "/tactile/actuator_command",
@@ -454,25 +456,17 @@ class HandDriverNode(Node):
                 + self.keyframe_alignment_gain * correction),
         )
 
-        thumb_progress = (
-            (measured["thumb_flexion"] - reference["thumb_start"])
-            / (self.keyframe_thumb_scale * index_delta)
-        )
-        thumb_progress = max(0.0, min(1.0, thumb_progress))
-        allowed_index_progress = min(
-            1.0,
-            thumb_progress
-            + self.keyframe_index_lead / abs(index_delta),
-        )
-        max_index_position = (
-            reference["index_start"]
-            + allowed_index_progress * index_delta
-        )
-        current_index_goal = goals["finger_0"]
-        if index_delta > 0.0:
-            goals["finger_0"] = min(current_index_goal, max_index_position)
-        else:
-            goals["finger_0"] = max(current_index_goal, max_index_position)
+        # Delay only the index goal by 10 ms so the thumb starts moving first.
+        # This does not cap index speed or hold it back once the delay expires.
+        now = time.monotonic()
+        if self.keyframe_index_goal != goals["finger_0"]:
+            self.keyframe_index_goal = goals["finger_0"]
+            self.keyframe_index_goal_time = now
+        if (
+            self.keyframe_index_goal_time is not None
+            and now - self.keyframe_index_goal_time < self.keyframe_index_delay
+        ):
+            goals["finger_0"] = measured["finger_0"]
 
     def _write(self, goals, torques):
         """Only send what changed, to save time on the serial bus."""
