@@ -155,7 +155,7 @@ class HandDriverNode(Node):
         self.keyframe_alignment_reference = None
         self.keyframe_index_goal = None
         self.keyframe_index_goal_time = None
-        self.manual_thumb_override = False
+        self.manual_thumb_override_until = 0.0
 
         # ROS interfaces --------------------------------------------------
         self.create_subscription(Float32MultiArray, "/tactile/actuator_command",
@@ -351,7 +351,7 @@ class HandDriverNode(Node):
 
     def _on_manual_preshape_override(self, msg):
         if msg.data == "thumb_flexion":
-            self.manual_thumb_override = True
+            self.manual_thumb_override_until = time.monotonic() + 0.5
 
     def _on_grasp_command(self, msg):
         command = msg.data.strip().lower()
@@ -362,7 +362,6 @@ class HandDriverNode(Node):
             for tactile, digit in zip(self.digits, TACTILE_DIGITS):
                 tactile.reset(measured[digit])
             self.estopped = True
-            self.manual_thumb_override = False
             self._set_status("ESTOP - motors limp. Send 'enable' to continue")
         elif command == "enable":
             # Hold where the fingers are now, then continue normally.
@@ -379,12 +378,10 @@ class HandDriverNode(Node):
         elif self.estopped:
             self.get_logger().warning(f"Ignoring '{command}' while in ESTOP")
         elif command == "close":
-            self.manual_thumb_override = False
             for i in GRASP_MODES[self.grasp_mode]["active_fingers"]:
                 self.digits[i].close(measured[TACTILE_DIGITS[i]])
             self.get_logger().info(f"Closing {self._active_names()}")
         elif command == "open":
-            self.manual_thumb_override = False
             for tactile in self.digits:
                 tactile.open()
         else:
@@ -430,11 +427,9 @@ class HandDriverNode(Node):
 
     def _apply_keyframe_alignment(self, goals, measured):
         """Synchronize thumb and index while a pinch keyframe is playing."""
-        if self.manual_thumb_override:
-            goals["thumb_flexion"] = self.preshape["thumb_flexion"]
-            return
-
         if self.grasp_mode != 1 or self.keyframe_alignment_reference is None:
+            return
+        if time.monotonic() < self.manual_thumb_override_until:
             return
 
         index_tactile = self.digits[1]
