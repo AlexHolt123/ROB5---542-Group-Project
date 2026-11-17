@@ -23,6 +23,7 @@ hand_driver_node:
     grasp_mode: 1         # Must match grasp_control_node's default (1 = Cable Pinch)
     keyframe_alignment_gain: 1.0
     keyframe_alignment_limit: 0.10
+    keyframe_thumb_scale: 0.20  # Empirical pinch ratio: thumb movement / index movement
 
     motor_ids:            # Measured on our hand (09-11-2026)
       finger_0: 1         # Index
