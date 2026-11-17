@@ -21,6 +21,8 @@ hand_driver_node:
     calibration_torque_nm: 0.60 # how hard each digit closes. Raise if fingers stop before fully closed (old fixed value: 0.28)
     calibration_timeout: 6.0    # s per digit (old value: 3.0). Raise if profile_velocity is set low
     grasp_mode: 1         # Must match grasp_control_node's default (1 = Cable Pinch)
+    keyframe_alignment_gain: 1.0
+    keyframe_alignment_limit: 0.10
 
     motor_ids:            # Measured on our hand (09-11-2026)
       finger_0: 1         # Index
