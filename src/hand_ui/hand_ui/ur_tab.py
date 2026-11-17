@@ -7,9 +7,45 @@ the status line instead of being sent to a robot.
 
 from PyQt5.QtCore import Qt
 from PyQt5.QtWidgets import (
-    QFormLayout, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
+    QFormLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
     QListWidget, QPushButton, QDoubleSpinBox, QVBoxLayout, QWidget,
 )
+
+ARROW_STYLE = """
+    QPushButton {
+        background-color: #79bdf0;
+        border: none;
+        color: white;
+        font-size: 16px;
+        font-weight: bold;
+        min-width: 120px;
+        min-height: 52px;
+    }
+    QPushButton:hover {
+        background-color: #5daee8;
+    }
+    QPushButton:pressed {
+        background-color: #3f96d4;
+    }
+"""
+
+GROUP_STYLE = """
+    QGroupBox {
+        border: 4px solid #eeeeee;
+        margin-top: 28px;
+        padding: 8px;
+    }
+    QGroupBox::title {
+        subcontrol-origin: margin;
+        left: 0px;
+        right: 0px;
+        padding: 5px;
+        background-color: #b7b5b7;
+        color: #111111;
+        font-size: 16px;
+        font-weight: bold;
+    }
+"""
 
 
 class UrTab(QWidget):
@@ -28,39 +64,36 @@ class UrTab(QWidget):
         layout.addWidget(self.status_label)
 
         movement = QGroupBox("TCP Position")
-        movement_grid = QGridLayout(movement)
-        movement_grid.setSpacing(8)
-        movement_grid.setColumnStretch(0, 1)
-        movement_grid.setColumnStretch(1, 1)
-        movement_grid.setColumnStretch(2, 1)
-        self._add_button(
-            movement_grid, "▲\nX+", 0, 1, lambda: self._adjust("X", 1))
-        self._add_button(
-            movement_grid, "◀\nY-", 1, 0, lambda: self._adjust("Y", -1))
-        self._add_button(
-            movement_grid, "Z+\n▲", 1, 1, lambda: self._adjust("Z", 1))
-        self._add_button(
-            movement_grid, "▶\nY+", 1, 2, lambda: self._adjust("Y", 1))
-        self._add_button(
-            movement_grid, "▼\nX-", 2, 1, lambda: self._adjust("X", -1))
-        self._add_button(
-            movement_grid, "Z-\n▼", 3, 1, lambda: self._adjust("Z", -1))
+        movement.setStyleSheet(GROUP_STYLE)
+        movement_layout = QHBoxLayout(movement)
+        movement_columns = (
+            (("Up", "X", 1), ("Down", "X", -1)),
+            (("Forward", "Z", 1), ("Backward", "Z", -1)),
+            (("Left", "Y", -1), ("Right", "Y", 1)),
+        )
+        for buttons in movement_columns:
+            column = QVBoxLayout()
+            for text, axis, direction in buttons:
+                self._add_button(
+                    column, text, lambda a=axis, d=direction: self._adjust(a, d))
+            movement_layout.addLayout(column)
         layout.addWidget(movement)
 
         orientation = QGroupBox("TCP Orientation")
-        orientation_grid = QGridLayout(orientation)
-        self._add_button(
-            orientation_grid, "Rx-", 0, 0, lambda: self._adjust("Rx", -1))
-        self._add_button(
-            orientation_grid, "Rx+", 0, 2, lambda: self._adjust("Rx", 1))
-        self._add_button(
-            orientation_grid, "Ry-", 1, 0, lambda: self._adjust("Ry", -1))
-        self._add_button(
-            orientation_grid, "Ry+", 1, 2, lambda: self._adjust("Ry", 1))
-        self._add_button(
-            orientation_grid, "Rz-", 2, 0, lambda: self._adjust("Rz", -1))
-        self._add_button(
-            orientation_grid, "Rz+", 2, 2, lambda: self._adjust("Rz", 1))
+        orientation.setStyleSheet(GROUP_STYLE)
+        orientation_layout = QHBoxLayout(orientation)
+        orientation_columns = (
+            (("Rotate left", "Rx", -1), ("Rotate right", "Rx", 1)),
+            (("Tilt left", "Ry", -1), ("Tilt right", "Ry", 1)),
+            (("Turn clockwise", "Rz", 1),
+             ("Turn counterclockwise", "Rz", -1)),
+        )
+        for buttons in orientation_columns:
+            column = QVBoxLayout()
+            for text, axis, direction in buttons:
+                self._add_button(
+                    column, text, lambda a=axis, d=direction: self._adjust(a, d))
+            orientation_layout.addLayout(column)
         layout.addWidget(orientation)
 
         pose_group = QGroupBox("TCP Pose")
@@ -100,11 +133,11 @@ class UrTab(QWidget):
         layout.addWidget(saved_group)
         layout.addStretch(1)
 
-    def _add_button(self, grid, text, row, column, callback):
+    def _add_button(self, layout, text, callback):
         button = QPushButton(text)
-        button.setMinimumSize(90, 45)
+        button.setStyleSheet(ARROW_STYLE)
         button.clicked.connect(callback)
-        grid.addWidget(button, row, column)
+        layout.addWidget(button)
 
     def _adjust(self, axis, direction):
         field = self._fields[axis]
