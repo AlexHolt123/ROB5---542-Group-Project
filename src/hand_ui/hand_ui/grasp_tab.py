@@ -58,16 +58,16 @@ class GraspTab(QWidget):
         row.addWidget(self.mode_combo, 1)
 
         self.close_btn = QPushButton("Close hand")
-        self.close_btn.clicked.connect(lambda: bridge.publish_grasp_command("close"))
+        self.close_btn.clicked.connect(self._on_close)
         self.open_btn = QPushButton("Open hand")
-        self.open_btn.clicked.connect(lambda: bridge.publish_grasp_command("open"))
+        self.open_btn.clicked.connect(self._on_open)
         self.enable_btn = QPushButton("Enable")
         self.enable_btn.setToolTip("Turn the motors back on after an emergency stop")
         self.enable_btn.clicked.connect(lambda: bridge.publish_grasp_command("enable"))
         self.estop_btn = QPushButton("EMERGENCY STOP")
         self.estop_btn.setStyleSheet(
             "background:#d32f2f; color:white; font-weight:bold; padding:8px 16px;")
-        self.estop_btn.clicked.connect(lambda: bridge.publish_grasp_command("estop"))
+        self.estop_btn.clicked.connect(self._on_estop)
         for button in (self.close_btn, self.open_btn, self.enable_btn):
             button.setMinimumHeight(36)
             row.addWidget(button)
@@ -122,9 +122,9 @@ class GraspTab(QWidget):
         help_text = QLabel(
             "Close hand: the fingers in the selected mode close slowly until "
             "grasp_control_node detects contact, then force_controller_node takes "
-            "over. Cable Pinch: press 'Go to start pose' first, so the grasp "
-            "starts from the same saved pose every time. Other modes: set the "
-            "start pose in the Preshape tabs.")
+            "over. Cable Pinch: Close hand first moves to the saved start pose, "
+            "waits 2 s and then closes, so the grasp starts from the same pose "
+            "every time. Other modes: set the start pose in the Preshape tabs.")
         help_text.setWordWrap(True)
         help_text.setStyleSheet("color:#666;")
         layout.addWidget(help_text)
@@ -141,8 +141,31 @@ class GraspTab(QWidget):
 
         layout.addStretch(1)
 
+    # Buttons. For the modes in START_POSE_MODES, Close hand first goes to the
+    # saved start pose, waits, and then closes (StartPoseBox.close_from_start_pose).
+
+    def _on_close(self):
+        box = self.pose_boxes.get(self.mode_combo.currentData())
+        if box is not None:
+            box.close_from_start_pose()
+        else:
+            self.bridge.publish_grasp_command("close")
+
+    def _cancel_sequences(self, reason):
+        for box in self.pose_boxes.values():
+            box.cancel(reason)
+
+    def _on_open(self):
+        self._cancel_sequences("Cancelled by Open hand.")
+        self.bridge.publish_grasp_command("open")
+
+    def _on_estop(self):
+        self._cancel_sequences("Cancelled by EMERGENCY STOP.")
+        self.bridge.publish_grasp_command("estop")
+
     def _on_mode(self, _index):
         mode = self.mode_combo.currentData()
+        self._cancel_sequences("Cancelled: grasp mode changed.")
         self.bridge.publish_grasp_mode(mode)
         self._show_pose_box(mode)
 

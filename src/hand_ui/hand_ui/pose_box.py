@@ -10,7 +10,7 @@ Why: hand_driver_node starts with the preshape = wherever the motors happen
 to be, and "Close hand" only closes the thumb and index flexion. Without a
 fixed start pose the pinch (especially thumb abduction) is different every
 run. This box keeps one start pose for all 7 motors in a file and sends it
-when you press "Go to start pose".
+when you press "Close hand" (see close_from_start_pose).
 """
 
 import time
@@ -38,10 +38,18 @@ DIGIT_LABELS = {
 # Arrow keys move one step, Page Up/Down ten steps, the mouse wheel three.
 SLIDER_STEPS = 1000
 
-# "Go to start pose" reports when every motor is this close to the pose,
-# or which motors are not after REACH_TIMEOUT seconds.
+# "Close hand" for this grasp: go to the saved start pose and wait until the
+# hand is there, i.e. every motor is within REACH_TOLERANCE, OR the hand has
+# stopped moving (no motor moved more than STILL_MOTION for STILL_SECONDS).
+# A real finger often stops a little short of the goal (return springs,
+# tendon friction), so "stopped" counts as there; the message then shows how
+# far each motor is off. Still moving after REACH_TIMEOUT s: cancelled.
+# Then wait SETTLE_SECONDS more and close.
 REACH_TOLERANCE = 0.02
-REACH_TIMEOUT = 3.0
+STILL_MOTION = 0.005
+STILL_SECONDS = 0.5
+REACH_TIMEOUT = 5.0
+SETTLE_SECONDS = 2.0
 
 # The torques stored in a preset are ignored by the driver (see
 # legacy_adapters.RosMotionPlayer), but the old editor expects the field.
@@ -49,7 +57,8 @@ _DEFAULT_TORQUE = 0.25
 
 
 class StartPoseBox(QGroupBox):
-    """Seven fine sliders (0 = open, 1 = closed) + go / take / save."""
+    """Seven fine sliders (0 = open, 1 = closed) + take / save, and the
+    "go to start pose -> wait -> close" sequence used by Close hand."""
 
     def __init__(self, bridge, preset_name):
         super().__init__(f"{preset_name}: start pose (saved in the Preshape Library)")
@@ -57,7 +66,10 @@ class StartPoseBox(QGroupBox):
         self.preset_name = preset_name
         self.library = MotionLibrary()
         self.latest_joints = None  # set by update_measured()
-        self._going_since = None   # time "Go to start pose" was pressed
+        self._going_since = None   # time Close hand was pressed (going to the pose)
+        self._close_at = None      # time to send "close" (after SETTLE_SECONDS)
+        self._still_ref = None     # (time, positions) to detect "stopped moving"
+        self._settle_note = ""     # how far the motors are off, shown while waiting
         self._unsaved = False      # sliders changed since the last save/load
 
         layout = QVBoxLayout(self)
@@ -102,9 +114,6 @@ class StartPoseBox(QGroupBox):
         layout.addWidget(self.live_checkbox)
 
         buttons = QHBoxLayout()
-        self.go_btn = QPushButton("Go to saved start pose")
-        self.go_btn.setMinimumHeight(32)
-        self.go_btn.clicked.connect(self.go_to_pose)
         take_btn = QPushButton("Use current hand position")
         take_btn.setToolTip("Copy the measured position of all 7 motors to the sliders")
         take_btn.clicked.connect(self.take_current)
@@ -115,7 +124,7 @@ class StartPoseBox(QGroupBox):
             f"Load '{preset_name}' from the Preshape Library again "
             f"(e.g. after editing it in the Preshape Editor)")
         reload_btn.clicked.connect(self.load)
-        for button in (self.go_btn, take_btn, save_btn, reload_btn):
+        for button in (take_btn, save_btn, reload_btn):
             buttons.addWidget(button)
         layout.addLayout(buttons)
 
@@ -156,25 +165,36 @@ class StartPoseBox(QGroupBox):
 
     # Buttons -----------------------------------------------------------------
 
-    def go_to_pose(self):
-        """Move the hand to the SAVED start pose (not to whatever the sliders show).
+    def close_from_start_pose(self):
+        """Close hand for this grasp: start pose -> wait -> close.
 
-        The saved pose is loaded into the sliders first, so after moving the
-        sliders around (e.g. back to a rest pose with "Send live"), this still
-        goes to the pose you saved.
-
-        hand_driver_node only moves a finger to its preshape while the finger
-        is OPEN. If a grasp is running (APPROACH / FORCE), "open" is sent too,
-        so those fingers release to the start pose as well.
+        1. Load the SAVED pose (not whatever the sliders show) and send it as
+           the preshape. "open" is sent too: hand_driver_node only moves a
+           finger to its preshape while it is OPEN, so a running grasp is
+           released first.
+        2. _check_reached() waits until all 7 motors are at the pose, then
+           SETTLE_SECONDS more, then sends "close".
         """
+        self.cancel()
         had_unsaved = self._unsaved
         if not self.load():
             return  # load() already says why (e.g. nothing saved yet)
         self.bridge.publish_preshape(self.pose())
         self.bridge.publish_grasp_command("open")
         self._going_since = time.monotonic()
+        self._still_ref = None
         note = " (unsaved slider changes were replaced by the saved pose)" if had_unsaved else ""
         self.info.setText("Going to the saved start pose..." + note)
+
+    def cancel(self, reason=None):
+        """Stop a running start pose -> close sequence (Open hand, E-stop, ...)."""
+        if (self._going_since is not None or self._close_at is not None) and reason:
+            self.info.setText(reason)
+        self._going_since = None
+        self._close_at = None
+
+    def busy(self):
+        return self._going_since is not None or self._close_at is not None
 
     def take_current(self):
         if self.latest_joints is None:
@@ -224,6 +244,7 @@ class StartPoseBox(QGroupBox):
             self.latest_joints = None
             for label in self.measured_labels.values():
                 label.setText("-")
+            self.cancel("Cancelled: no /hand/joint_states (is hand_driver_node running?).")
             return
         self.latest_joints = dict(zip(DIGITS, joints))
         for digit, label in self.measured_labels.items():
@@ -231,20 +252,45 @@ class StartPoseBox(QGroupBox):
         self._check_reached()
 
     def _check_reached(self):
-        """After 'Go to start pose': say when the hand is there, or what is not."""
-        pose = self.pose()
-        off = [DIGIT_LABELS[d] for d in DIGITS
-               if abs(self.latest_joints[d] - pose[d]) > REACH_TOLERANCE]
-        if self._going_since is None:
-            # Hand moved away again (e.g. Close hand, a preset): clear the old message.
-            if off and self.info.text().startswith("At start pose"):
-                self.info.setText("Not at the start pose.")
+        """Runs the start pose -> wait -> close sequence (20 times a second)."""
+        now = time.monotonic()
+
+        # Step 2: at the pose, waiting SETTLE_SECONDS before closing
+        if self._close_at is not None:
+            left = self._close_at - now
+            if left > 0:
+                self.info.setText(
+                    f"At start pose. Closing in {left:.1f} s...{self._settle_note}")
+                return
+            self._close_at = None
+            self.bridge.publish_grasp_command("close")
+            self.info.setText("Closing.")
             return
-        if not off:
-            self.info.setText("At start pose. Ready for 'Close hand'.")
+
+        # Step 1: going to the pose
+        if self._going_since is None:
+            return
+        pose = self.pose()
+        joints = self.latest_joints
+        off = {d: joints[d] - pose[d] for d in DIGITS
+               if abs(joints[d] - pose[d]) > REACH_TOLERANCE}
+        off_text = ", ".join(f"{DIGIT_LABELS[d]} {err:+.3f}" for d, err in off.items())
+
+        # Has the hand stopped moving?
+        if (self._still_ref is None or
+                any(abs(joints[d] - self._still_ref[1][d]) > STILL_MOTION for d in DIGITS)):
+            self._still_ref = (now, dict(joints))
+        stopped = now - self._still_ref[0] >= STILL_SECONDS
+
+        if not off or stopped:
             self._going_since = None
-        elif time.monotonic() - self._going_since > REACH_TIMEOUT:
+            self._close_at = now + SETTLE_SECONDS
+            self._settle_note = (
+                f"  (stopped short of the pose: {off_text})" if off else "")
             self.info.setText(
-                "Did not reach the start pose: " + ", ".join(off) +
-                ". Is the driver in ESTOP (press Enable), or is something blocking?")
+                f"At start pose. Closing in {SETTLE_SECONDS:.1f} s...{self._settle_note}")
+        elif now - self._going_since > REACH_TIMEOUT:
             self._going_since = None
+            self.info.setText(
+                "Still moving after {:.0f} s, so the hand did NOT close. Off: {}. "
+                "Is something blocking?".format(REACH_TIMEOUT, off_text))
