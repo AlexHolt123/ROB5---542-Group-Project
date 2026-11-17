@@ -99,14 +99,6 @@ class HandDriverNode(Node):
             for field in defaults.__dataclass_fields__
         })
         self.grasp_mode = int(self.declare_parameter("grasp_mode", 1).value)
-        self.keyframe_alignment_gain = max(
-            0.0,
-            float(self.declare_parameter("keyframe_alignment_gain", 1.0).value),
-        )
-        self.keyframe_alignment_limit = max(
-            0.0,
-            float(self.declare_parameter("keyframe_alignment_limit", 0.10).value),
-        )
 
         # Status publisher first, so startup problems are visible in the UI.
         latched = QoSProfile(depth=1,
@@ -141,8 +133,6 @@ class HandDriverNode(Node):
         self.actuator_command = [0.0] * 5
         self.command_time = 0.0
         self.estopped = False
-        self.keyframe_targets = None
-        self.keyframe_alignment_reference = None
 
         # ROS interfaces --------------------------------------------------
         self.create_subscription(Float32MultiArray, "/tactile/actuator_command",
@@ -295,7 +285,6 @@ class HandDriverNode(Node):
     def _on_mode(self, msg):
         if msg.data in GRASP_MODES and msg.data != self.grasp_mode:
             self.grasp_mode = msg.data
-            self.keyframe_alignment_reference = None
             self.get_logger().info(f"Grasp mode {self.grasp_mode}: "
                                    f"fingers {self._active_names()}")
 
@@ -303,32 +292,6 @@ class HandDriverNode(Node):
         if len(msg.data) != len(DIGITS):
             self.get_logger().warning(f"/hand/preshape needs {len(DIGITS)} values")
             return
-        measured = self._read_positions()
-        targets = {
-            digit: max(0.0, min(1.0, float(value)))
-            for digit, value in zip(DIGITS, msg.data)
-        }
-        new_sequence = (
-            self.keyframe_targets is not None
-            and abs(measured["finger_0"] - self.keyframe_targets["finger_0"]) <= 0.03
-            and abs(measured["thumb_flexion"] - self.keyframe_targets["thumb_flexion"]) <= 0.03
-            and (
-                abs(targets["finger_0"] - self.keyframe_targets["finger_0"]) > 0.03
-                or abs(targets["thumb_flexion"] - self.keyframe_targets["thumb_flexion"]) > 0.03
-            )
-        )
-        if new_sequence:
-            self.keyframe_alignment_reference = None
-        if self.keyframe_alignment_reference is None:
-            self.keyframe_alignment_reference = {
-                "index_start": measured["finger_0"],
-                "thumb_start": measured["thumb_flexion"],
-            }
-        self.keyframe_targets = targets
-        self.keyframe_alignment_reference.update({
-            "index_target": targets["finger_0"],
-            "thumb_target": targets["thumb_flexion"],
-        })
         for digit, value in zip(DIGITS, msg.data):
             self.preshape[digit] = max(0.0, min(1.0, float(value)))
         for tactile, digit in zip(self.digits, TACTILE_DIGITS):
@@ -391,7 +354,6 @@ class HandDriverNode(Node):
                 goals[digit], torques[digit] = tactile.step(
                     dt, measured[digit], self.target_force[i],
                     self.actuator_command[i], command_age)
-            self._apply_keyframe_alignment(goals, measured)
             for digit in ("thumb_abduction", "index_abduction"):
                 goals[digit] = self.preshape[digit]
                 torques[digit] = self.settings.preshape_torque_nm
@@ -405,41 +367,6 @@ class HandDriverNode(Node):
                 f"Control loop took {elapsed * 1000:.0f} ms (> {self.period * 1000:.0f} ms). "
                 f"Lower rate_hz or raise the motor baud rate.",
                 throttle_duration_sec=5.0)
-
-    def _apply_keyframe_alignment(self, goals, measured):
-        """Synchronize thumb and index while a pinch keyframe is playing."""
-        if self.grasp_mode != 1 or self.keyframe_alignment_reference is None:
-            return
-
-        index_tactile = self.digits[1]
-        thumb_tactile = self.digits[0]
-        if index_tactile.state not in (0, 3) or thumb_tactile.state not in (0, 3):
-            return
-
-        reference = self.keyframe_alignment_reference
-        index_delta = reference["index_target"] - reference["index_start"]
-        if abs(index_delta) < 1e-6:
-            return
-
-        progress = (
-            measured["finger_0"] - reference["index_start"]
-        ) / index_delta
-        progress = max(0.0, min(1.0, progress))
-        desired_thumb = (
-            reference["thumb_start"]
-            + progress
-            * (reference["thumb_target"] - reference["thumb_start"])
-        )
-        correction = desired_thumb - measured["thumb_flexion"]
-        correction = max(
-            -self.keyframe_alignment_limit,
-            min(self.keyframe_alignment_limit, correction),
-        )
-        goals["thumb_flexion"] = max(
-            0.0,
-            min(1.0, measured["thumb_flexion"]
-                + self.keyframe_alignment_gain * correction),
-        )
 
     def _write(self, goals, torques):
         """Only send what changed, to save time on the serial bus."""
@@ -512,3 +439,4 @@ def main(args=None):
 
 if __name__ == "__main__":
     main()
+
