@@ -9,7 +9,7 @@ import ipaddress
 
 from PyQt5.QtCore import Qt
 from PyQt5.QtWidgets import (
-    QFormLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
+    QComboBox, QFormLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
     QListWidget, QPushButton, QDoubleSpinBox, QVBoxLayout, QWidget,
 )
 
@@ -68,7 +68,8 @@ STOP_STYLE = """
 class UrTab(QWidget):
     """Manual TCP controls and a local list of saved TCP poses."""
 
-    AXES = ("X", "Y", "Z", "Rx", "Ry", "Rz")
+    CARTESIAN_AXES = ("X", "Y", "Z", "Rx", "Ry", "Rz")
+    JOINT_AXES = ("J1", "J2", "J3", "J4", "J5", "J6")
 
     def __init__(self):
         super().__init__()
@@ -134,15 +135,27 @@ class UrTab(QWidget):
 
         pose_group = QGroupBox("TCP Pose")
         pose_form = QFormLayout(pose_group)
+        self._pose_form = pose_form
+        type_row = QHBoxLayout()
+        type_row.addWidget(QLabel("Position type:"))
+        self.position_type_combo = QComboBox()
+        self.position_type_combo.addItems(["Cartesian", "Joint"])
+        self.position_type_combo.currentTextChanged.connect(self._update_pose_fields)
+        type_row.addWidget(self.position_type_combo)
+        type_row.addStretch(1)
+        pose_form.addRow(type_row)
         self._fields = {}
-        for axis in self.AXES:
+        self._field_labels = {}
+        for axis in self.CARTESIAN_AXES:
             field = QDoubleSpinBox()
-            field.setRange(-10000.0, 10000.0)
+            field.setRange(-10.0, 10.0)
             field.setDecimals(3)
             field.setSingleStep(0.001)
-            field.setSuffix(" mm" if axis in ("X", "Y", "Z") else " rad")
+            field.setSuffix(" m" if axis in ("X", "Y", "Z") else " rad")
             self._fields[axis] = field
-            pose_form.addRow(f"{axis}:", field)
+            label = QLabel(f"{axis}:")
+            self._field_labels[axis] = label
+            pose_form.addRow(label, field)
         layout.addWidget(pose_group)
 
         saved_group = QGroupBox("Saved positions")
@@ -157,7 +170,15 @@ class UrTab(QWidget):
         saved_layout.addLayout(name_row)
 
         self.position_list = QListWidget()
+        self.position_list.currentItemChanged.connect(self._on_position_selected)
         saved_layout.addWidget(self.position_list)
+        move_type_row = QHBoxLayout()
+        move_type_row.addWidget(QLabel("Movement method:"))
+        self.move_type_combo = QComboBox()
+        self.move_type_combo.addItems(["Cartesian (moveL)", "Joint (moveJ)"])
+        move_type_row.addWidget(self.move_type_combo)
+        move_type_row.addStretch(1)
+        saved_layout.addLayout(move_type_row)
         button_row = QHBoxLayout()
         delete_button = QPushButton("Delete")
         delete_button.clicked.connect(self._delete_position)
@@ -182,6 +203,28 @@ class UrTab(QWidget):
             f"UI command: {axis}{'+' if direction > 0 else '-'} "
             "(not sent to the robot yet).")
 
+    def _update_pose_fields(self, position_type):
+        axes = self.CARTESIAN_AXES if position_type == "Cartesian" else self.JOINT_AXES
+        for axis in tuple(self._fields):
+            visible = axis in axes
+            self._fields[axis].setVisible(visible)
+            self._field_labels[axis].setVisible(visible)
+        for axis in axes:
+            if axis not in self._fields:
+                field = QDoubleSpinBox()
+                field.setRange(-6.283185, 6.283185)
+                field.setDecimals(3)
+                field.setSingleStep(0.001)
+                field.setSuffix(" rad")
+                self._fields[axis] = field
+                label = QLabel(f"{axis}:")
+                self._field_labels[axis] = label
+                self._pose_form.addRow(label, field)
+            self._fields[axis].setVisible(True)
+            self._field_labels[axis].setVisible(True)
+        self.status_label.setText(
+            f"{position_type} position fields selected.")
+
     def _stop_robot(self):
         self.status_label.setText(
             "Stop button pressed. Robot control is not connected yet.")
@@ -198,7 +241,12 @@ class UrTab(QWidget):
             f"Robot IP set to {robot_ip}. Connection is not implemented yet.")
 
     def _current_pose(self):
-        return {axis: field.value() for axis, field in self._fields.items()}
+        position_type = self.position_type_combo.currentText()
+        axes = self.CARTESIAN_AXES if position_type == "Cartesian" else self.JOINT_AXES
+        return {
+            "type": position_type,
+            "values": {axis: self._fields[axis].value() for axis in axes},
+        }
 
     def _save_position(self):
         name = self.name_edit.text().strip()
@@ -210,6 +258,17 @@ class UrTab(QWidget):
             self.position_list.addItem(name)
         self.name_edit.clear()
         self.status_label.setText(f"Position '{name}' saved locally in the UI.")
+
+    def _on_position_selected(self, item, _previous):
+        if item is None:
+            return
+        position = self._positions[item.text()]
+        position_type = position["type"]
+        self.position_type_combo.setCurrentText(position_type)
+        self.move_type_combo.setCurrentText(
+            "Cartesian (moveL)" if position_type == "Cartesian" else "Joint (moveJ)")
+        for axis, value in position["values"].items():
+            self._fields[axis].setValue(value)
 
     def _delete_position(self):
         item = self.position_list.currentItem()
@@ -227,7 +286,23 @@ class UrTab(QWidget):
             self.status_label.setText("Select a position to move to.")
             return
         name = item.text()
-        for axis, value in self._positions[name].items():
+        position = self._positions[name]
+        selected_type = (
+            "Cartesian" if self.move_type_combo.currentText().startswith("Cartesian")
+            else "Joint"
+        )
+        if selected_type != position["type"]:
+            self.status_label.setText(
+                f"'{name}' is a {position['type']} position. "
+                f"Select {position['type']} ({'moveL' if position['type'] == 'Cartesian' else 'moveJ'}) "
+                "to use it.")
+            self.move_type_combo.setCurrentText(
+                "Cartesian (moveL)"
+                if position["type"] == "Cartesian" else "Joint (moveJ)")
+            return
+        self.position_type_combo.setCurrentText(selected_type)
+        for axis, value in position["values"].items():
             self._fields[axis].setValue(value)
         self.status_label.setText(
-            f"Move to '{name}' selected; the UR backend is not implemented yet.")
+            f"Move to '{name}' selected using {selected_type} movement; "
+            "the UR backend is not implemented yet.")
