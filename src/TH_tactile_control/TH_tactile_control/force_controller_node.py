@@ -39,7 +39,7 @@ class ForceControllerNode(Node):
         # The thumb follows force-feedback fingers but needs less travel to
         # keep the pinch cable aligned.
         self.thumb_command_scale = float(
-            self.declare_parameter("thumb_command_scale", 0.5).value
+            self.declare_parameter("thumb_command_scale", 0.2).value
         )
         self.thumb_command_scale = max(
             0.0,
