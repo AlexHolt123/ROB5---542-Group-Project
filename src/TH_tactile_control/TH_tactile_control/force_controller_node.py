@@ -4,12 +4,16 @@ import rclpy
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 
+from sensor_msgs.msg import JointState
 from std_msgs.msg import Float32MultiArray
+from std_msgs.msg import Int32
+from std_msgs.msg import Int32MultiArray
 
 
 class ForceControllerNode(Node): 
 
     THUMB = 0
+    INDEX = 1
 
     def __init__(self):
 
@@ -45,6 +49,14 @@ class ForceControllerNode(Node):
             0.0,
             min(1.0, self.thumb_command_scale),
         )
+        self.thumb_alignment_gain = float(
+            self.declare_parameter("thumb_alignment_gain", 2.0).value
+        )
+        self.thumb_alignment_limit = float(
+            self.declare_parameter("thumb_alignment_limit", 0.15).value
+        )
+        self.thumb_alignment_gain = max(0.0, self.thumb_alignment_gain)
+        self.thumb_alignment_limit = max(0.0, self.thumb_alignment_limit)
 
         #Input Watchdog
 
@@ -56,6 +68,10 @@ class ForceControllerNode(Node):
         self.latest_measured_force = None
         self.last_target_time = None
         self.last_force_time = None
+        self.latest_joint_positions = None
+        self.latest_finger_states = None
+        self.grasp_mode = 1
+        self.thumb_alignment_reference = None
 
         #Output Values
 
@@ -100,6 +116,27 @@ class ForceControllerNode(Node):
                 self.force_callback,
                 qos_profile_sensor_data
             )
+        )
+
+        self.joint_subscription = self.create_subscription(
+            JointState,
+            "/hand/joint_states",
+            self.joint_callback,
+            10,
+        )
+
+        self.state_subscription = self.create_subscription(
+            Int32MultiArray,
+            "/hand/finger_state",
+            self.state_callback,
+            10,
+        )
+
+        self.mode_subscription = self.create_subscription(
+            Int32,
+            "/tactile/grasp_mode",
+            self.mode_callback,
+            10,
         )
 
         #ROS2 Publishers
@@ -192,6 +229,20 @@ class ForceControllerNode(Node):
             .nanoseconds
             / 1_000_000_000.0
         )
+
+    def joint_callback(self, msg):
+        positions = dict(zip(msg.name, msg.position))
+        if "thumb_flexion" in positions and "finger_0" in positions:
+            self.latest_joint_positions = positions
+
+    def state_callback(self, msg):
+        if len(msg.data) == 5:
+            self.latest_finger_states = list(msg.data)
+
+    def mode_callback(self, msg):
+        self.grasp_mode = int(msg.data)
+        if self.grasp_mode != 1:
+            self.thumb_alignment_reference = None
 
     #Clamp
 
@@ -348,12 +399,61 @@ class ForceControllerNode(Node):
                 commands[self.THUMB] = (
                     reference_command * self.thumb_command_scale
                 )
+                if self.grasp_mode == 1:
+                    commands[self.THUMB] += self.alignment_correction()
+                commands[self.THUMB] = self.clamp(
+                    commands[self.THUMB],
+                    -self.max_command,
+                    self.max_command,
+                )
 
         self.actuator_command = commands
 
         #Publish
 
         self.publish_outputs()
+
+    def alignment_correction(self):
+        """Return a bounded thumb correction for active pinch alignment."""
+        if self.latest_joint_positions is None:
+            self.thumb_alignment_reference = None
+            return 0.0
+
+        if self.grasp_mode != 1:
+            self.thumb_alignment_reference = None
+            return 0.0
+
+        if self.latest_finger_states is None:
+            self.thumb_alignment_reference = None
+            return 0.0
+
+        index_state = self.latest_finger_states[self.INDEX]
+        if index_state not in (1, 2):
+            self.thumb_alignment_reference = None
+            return 0.0
+
+        thumb_position = self.latest_joint_positions["thumb_flexion"]
+        index_position = self.latest_joint_positions["finger_0"]
+
+        if self.thumb_alignment_reference is None:
+            self.thumb_alignment_reference = (
+                thumb_position,
+                index_position,
+            )
+            return 0.0
+
+        thumb_start, index_start = self.thumb_alignment_reference
+        desired_thumb = (
+            thumb_start
+            + self.thumb_command_scale * (index_position - index_start)
+        )
+        error = desired_thumb - thumb_position
+        correction = self.thumb_alignment_gain * error
+        return self.clamp(
+            correction,
+            -self.thumb_alignment_limit,
+            self.thumb_alignment_limit,
+        )
 
         #Debug
 
