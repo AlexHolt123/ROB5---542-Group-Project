@@ -155,6 +155,7 @@ class HandDriverNode(Node):
         self.keyframe_alignment_reference = None
         self.keyframe_index_goal = None
         self.keyframe_index_goal_time = None
+        self.manual_thumb_override_until = 0.0
 
         # ROS interfaces --------------------------------------------------
         self.create_subscription(Float32MultiArray, "/tactile/actuator_command",
@@ -164,6 +165,8 @@ class HandDriverNode(Node):
         self.create_subscription(Int32, "/tactile/grasp_mode", self._on_mode, 10)
         self.create_subscription(String, "/hand/grasp_command", self._on_grasp_command, 10)
         self.create_subscription(Float32MultiArray, "/hand/preshape", self._on_preshape, 10)
+        self.create_subscription(String, "/hand/preshape_manual_override",
+                                 self._on_manual_preshape_override, 10)
 
         self.joint_pub = self.create_publisher(JointState, "/hand/joint_states", 10)
         self.state_pub = self.create_publisher(Int32MultiArray, "/hand/finger_state", 10)
@@ -346,6 +349,10 @@ class HandDriverNode(Node):
         for tactile, digit in zip(self.digits, TACTILE_DIGITS):
             tactile.set_preshape(self.preshape[digit])
 
+    def _on_manual_preshape_override(self, msg):
+        if msg.data == "thumb_flexion":
+            self.manual_thumb_override_until = time.monotonic() + 0.5
+
     def _on_grasp_command(self, msg):
         command = msg.data.strip().lower()
         measured = self._read_positions()
@@ -421,6 +428,8 @@ class HandDriverNode(Node):
     def _apply_keyframe_alignment(self, goals, measured):
         """Synchronize thumb and index while a pinch keyframe is playing."""
         if self.grasp_mode != 1 or self.keyframe_alignment_reference is None:
+            return
+        if time.monotonic() < self.manual_thumb_override_until:
             return
 
         index_tactile = self.digits[1]
