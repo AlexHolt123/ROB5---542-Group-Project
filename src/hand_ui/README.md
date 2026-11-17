@@ -34,6 +34,11 @@ wrapped in `>>> FROM OLD PROJECT` / `<<< END FROM OLD PROJECT`.
 | **Preshape Editor** | The old keyframe editor. Sliders set the start pose of all 7 motors; *Preview on Gripper* sends it to the hand. Torque fields are hidden (tactile control decides the force). New *Send live* checkbox | Old, adapted |
 | **Preshape Library** | The old motion library: save, load, delete, play | Old, unchanged |
 | **Sensors** | Rolling 10 s plots of force + target force, slip magnitude and actuator command for all 5 fingers | New |
+| **UR Robot** | First UI version of TCP movement, orientation and saved positions | New |
+
+The **UR Robot** tab is currently a UI prototype. It keeps saved positions in
+memory and updates the pose fields, but does not send commands yet because the
+`TH_ur_control` Ethernet/ROS backend has not been implemented.
 
 The buttons along the top (*Save / Play / Stop All Motion*, *Speed*, *Loop
 Preview*) are the old window's and work on the Preshape Editor's keyframes.
