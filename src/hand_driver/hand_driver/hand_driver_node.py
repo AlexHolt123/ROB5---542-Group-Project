@@ -113,6 +113,10 @@ class HandDriverNode(Node):
                 self.declare_parameter("keyframe_thumb_scale", 0.2).value
             )),
         )
+        self.keyframe_index_lead = max(
+            0.0,
+            float(self.declare_parameter("keyframe_index_lead", 0.02).value),
+        )
 
         # Status publisher first, so startup problems are visible in the UI.
         latched = QoSProfile(depth=1,
@@ -426,6 +430,8 @@ class HandDriverNode(Node):
         index_delta = reference["index_target"] - reference["index_start"]
         if abs(index_delta) < 1e-6:
             return
+        if self.keyframe_thumb_scale < 1e-6:
+            return
 
         progress = (
             measured["finger_0"] - reference["index_start"]
@@ -447,6 +453,26 @@ class HandDriverNode(Node):
             min(1.0, measured["thumb_flexion"]
                 + self.keyframe_alignment_gain * correction),
         )
+
+        thumb_progress = (
+            (measured["thumb_flexion"] - reference["thumb_start"])
+            / (self.keyframe_thumb_scale * index_delta)
+        )
+        thumb_progress = max(0.0, min(1.0, thumb_progress))
+        allowed_index_progress = min(
+            1.0,
+            thumb_progress
+            + self.keyframe_index_lead / abs(index_delta),
+        )
+        max_index_position = (
+            reference["index_start"]
+            + allowed_index_progress * index_delta
+        )
+        current_index_goal = goals["finger_0"]
+        if index_delta > 0.0:
+            goals["finger_0"] = min(current_index_goal, max_index_position)
+        else:
+            goals["finger_0"] = max(current_index_goal, max_index_position)
 
     def _write(self, goals, torques):
         """Only send what changed, to save time on the serial bus."""

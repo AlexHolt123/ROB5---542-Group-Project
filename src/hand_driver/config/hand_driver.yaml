@@ -24,6 +24,7 @@ hand_driver_node:
     keyframe_alignment_gain: 1.0
     keyframe_alignment_limit: 0.10
     keyframe_thumb_scale: 0.20  # Empirical pinch ratio: thumb movement / index movement
+    keyframe_index_lead: 0.02   # Allow index to lead thumb by 2% normalized travel
 
     motor_ids:            # Measured on our hand (09-11-2026)
       finger_0: 1         # Index
