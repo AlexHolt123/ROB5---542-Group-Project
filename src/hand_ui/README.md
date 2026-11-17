@@ -53,10 +53,14 @@ tab shows a start pose box when Cable Pinch is selected:
   keys (0.001) or Page Up/Down (0.01).
 * *Use current hand position* copies the measured positions into the fields.
 * *Send live* moves the hand while you drag the sliders.
-* *Go to saved start pose* loads the **saved** pose (not what the sliders
-  show right now), releases a running grasp and moves the hand there; the
-  text below the buttons says when all 7 motors are there. **Press it before
-  *Close hand*.** *Open hand* goes back to it.
+* *Close hand* (in Cable Pinch) loads the **saved** pose (not what the
+  sliders show right now), releases a running grasp, moves the hand there,
+  waits until all 7 motors are within 0.02 of it **or** the hand has stopped
+  moving for 0.5 s (a real finger often stops a little short; the text then
+  shows how far each motor is off), waits 2 s more and then closes. Still
+  moving after 5 s: it does not close. The text below the buttons
+  shows each step. *Open hand*, *EMERGENCY STOP* or changing the grasp mode
+  cancels it. *Open hand* goes back to the start pose.
 * *Save* stores it as the preset **"Cable Pinch"** in the Preshape Library, so
   it can also be opened in the Preshape Editor. *Reload* loads it again
   after editing it there.
