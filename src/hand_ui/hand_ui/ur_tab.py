@@ -5,6 +5,8 @@ and its Ethernet protocol are not implemented yet, so commands are shown in
 the status line instead of being sent to a robot.
 """
 
+import ipaddress
+
 from PyQt5.QtCore import Qt
 from PyQt5.QtWidgets import (
     QFormLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
@@ -47,6 +49,21 @@ GROUP_STYLE = """
     }
 """
 
+STOP_STYLE = """
+    QPushButton {
+        background-color: #d32f2f;
+        color: white;
+        font-weight: bold;
+        min-height: 42px;
+    }
+    QPushButton:hover {
+        background-color: #b71c1c;
+    }
+    QPushButton:pressed {
+        background-color: #8f0000;
+    }
+"""
+
 
 class UrTab(QWidget):
     """Manual TCP controls and a local list of saved TCP poses."""
@@ -62,6 +79,25 @@ class UrTab(QWidget):
             "UI ready. The UR Ethernet/ROS connection is not connected yet.")
         self.status_label.setStyleSheet("color:#b26a00; font-weight:bold;")
         layout.addWidget(self.status_label)
+
+        connection = QGroupBox("Robot connection")
+        connection_layout = QHBoxLayout(connection)
+        connection_layout.addWidget(QLabel("Robot IP:"))
+        self.robot_ip_edit = QLineEdit("192.168.0.2")
+        self.robot_ip_edit.setPlaceholderText("e.g. 192.168.0.2")
+        self.robot_ip_edit.setMaximumWidth(180)
+        connection_layout.addWidget(self.robot_ip_edit)
+        set_ip_button = QPushButton("Set robot IP")
+        set_ip_button.clicked.connect(self._set_robot_ip)
+        connection_layout.addWidget(set_ip_button)
+        connection_layout.addStretch(1)
+        layout.addWidget(connection)
+
+        stop_button = QPushButton("STOP ROBOT")
+        stop_button.setStyleSheet(STOP_STYLE)
+        stop_button.setToolTip("Stop button visual placeholder")
+        stop_button.clicked.connect(self._stop_robot)
+        layout.addWidget(stop_button)
 
         movement = QGroupBox("TCP Position")
         movement.setStyleSheet(GROUP_STYLE)
@@ -145,6 +181,21 @@ class UrTab(QWidget):
         self.status_label.setText(
             f"UI command: {axis}{'+' if direction > 0 else '-'} "
             "(not sent to the robot yet).")
+
+    def _stop_robot(self):
+        self.status_label.setText(
+            "Stop button pressed. Robot control is not connected yet.")
+
+    def _set_robot_ip(self):
+        robot_ip = self.robot_ip_edit.text().strip()
+        try:
+            ipaddress.ip_address(robot_ip)
+        except ValueError:
+            self.status_label.setText(
+                f"'{robot_ip}' is not a valid robot IP address.")
+            return
+        self.status_label.setText(
+            f"Robot IP set to {robot_ip}. Connection is not implemented yet.")
 
     def _current_pose(self):
         return {axis: field.value() for axis, field in self._fields.items()}
