@@ -10,7 +10,8 @@ import ipaddress
 from PyQt5.QtCore import Qt
 from PyQt5.QtWidgets import (
     QComboBox, QFormLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
-    QListWidget, QPushButton, QDoubleSpinBox, QVBoxLayout, QWidget,
+    QListWidget, QPushButton, QDoubleSpinBox, QScrollArea, QSlider,
+    QVBoxLayout, QWidget,
 )
 
 ARROW_STYLE = """
@@ -64,6 +65,21 @@ STOP_STYLE = """
     }
 """
 
+MOVE_STYLE = """
+    QPushButton {
+        background-color: #43a047;
+        color: white;
+        font-weight: bold;
+        min-height: 42px;
+    }
+    QPushButton:hover {
+        background-color: #2e7d32;
+    }
+    QPushButton:pressed {
+        background-color: #1b5e20;
+    }
+"""
+
 
 class UrTab(QWidget):
     """Manual TCP controls and a local list of saved TCP poses."""
@@ -74,7 +90,13 @@ class UrTab(QWidget):
     def __init__(self):
         super().__init__()
         self._positions = {}
-        layout = QVBoxLayout(self)
+        outer_layout = QVBoxLayout(self)
+        scroll_area = QScrollArea()
+        scroll_area.setWidgetResizable(True)
+        content = QWidget()
+        layout = QVBoxLayout(content)
+        scroll_area.setWidget(content)
+        outer_layout.addWidget(scroll_area)
 
         self.status_label = QLabel(
             "UI ready. The UR Ethernet/ROS connection is not connected yet.")
@@ -99,6 +121,31 @@ class UrTab(QWidget):
         stop_button.setToolTip("Stop button visual placeholder")
         stop_button.clicked.connect(self._stop_robot)
         layout.addWidget(stop_button)
+
+        motion_settings = QGroupBox("Global motion settings")
+        settings_layout = QFormLayout(motion_settings)
+        self.speed_slider = QSlider(Qt.Horizontal)
+        self.speed_slider.setRange(1, 100)
+        self.speed_slider.setValue(50)
+        self.speed_value_label = QLabel("50%")
+        self.speed_slider.valueChanged.connect(
+            lambda value: self.speed_value_label.setText(f"{value}%"))
+        speed_row = QHBoxLayout()
+        speed_row.addWidget(self.speed_slider)
+        speed_row.addWidget(self.speed_value_label)
+        settings_layout.addRow("Speed override:", speed_row)
+
+        self.acceleration_slider = QSlider(Qt.Horizontal)
+        self.acceleration_slider.setRange(1, 100)
+        self.acceleration_slider.setValue(50)
+        self.acceleration_value_label = QLabel("50%")
+        self.acceleration_slider.valueChanged.connect(
+            lambda value: self.acceleration_value_label.setText(f"{value}%"))
+        acceleration_row = QHBoxLayout()
+        acceleration_row.addWidget(self.acceleration_slider)
+        acceleration_row.addWidget(self.acceleration_value_label)
+        settings_layout.addRow("Acceleration override:", acceleration_row)
+        layout.addWidget(motion_settings)
 
         movement = QGroupBox("TCP Position")
         movement.setStyleSheet(GROUP_STYLE)
@@ -182,10 +229,12 @@ class UrTab(QWidget):
         button_row = QHBoxLayout()
         delete_button = QPushButton("Delete")
         delete_button.clicked.connect(self._delete_position)
-        move_button = QPushButton("Move to position")
+        move_button = QPushButton("MOVE TO SELECTED POSITION")
+        move_button.setStyleSheet(MOVE_STYLE)
+        move_button.setMinimumWidth(240)
         move_button.clicked.connect(self._move_to_position)
-        button_row.addWidget(delete_button)
         button_row.addWidget(move_button)
+        button_row.addWidget(delete_button)
         saved_layout.addLayout(button_row)
         layout.addWidget(saved_group)
         layout.addStretch(1)
