@@ -23,18 +23,28 @@ class UrTab(QWidget):
         layout = QVBoxLayout(self)
 
         self.status_label = QLabel(
-            "UI klar. UR Ethernet/ROS-forbindelsen er ikke tilkoblet endnu.")
+            "UI ready. The UR Ethernet/ROS connection is not connected yet.")
         self.status_label.setStyleSheet("color:#b26a00; font-weight:bold;")
         layout.addWidget(self.status_label)
 
         movement = QGroupBox("TCP Position")
         movement_grid = QGridLayout(movement)
-        self._add_button(movement_grid, "X+", 0, 1, lambda: self._adjust("X", 1))
-        self._add_button(movement_grid, "Y-", 1, 0, lambda: self._adjust("Y", -1))
-        self._add_button(movement_grid, "Y+", 1, 2, lambda: self._adjust("Y", 1))
-        self._add_button(movement_grid, "Z+", 2, 1, lambda: self._adjust("Z", 1))
-        self._add_button(movement_grid, "X-", 3, 0, lambda: self._adjust("X", -1))
-        self._add_button(movement_grid, "Z-", 3, 2, lambda: self._adjust("Z", -1))
+        movement_grid.setSpacing(8)
+        movement_grid.setColumnStretch(0, 1)
+        movement_grid.setColumnStretch(1, 1)
+        movement_grid.setColumnStretch(2, 1)
+        self._add_button(
+            movement_grid, "▲\nX+", 0, 1, lambda: self._adjust("X", 1))
+        self._add_button(
+            movement_grid, "◀\nY-", 1, 0, lambda: self._adjust("Y", -1))
+        self._add_button(
+            movement_grid, "Z+\n▲", 1, 1, lambda: self._adjust("Z", 1))
+        self._add_button(
+            movement_grid, "▶\nY+", 1, 2, lambda: self._adjust("Y", 1))
+        self._add_button(
+            movement_grid, "▼\nX-", 2, 1, lambda: self._adjust("X", -1))
+        self._add_button(
+            movement_grid, "Z-\n▼", 3, 1, lambda: self._adjust("Z", -1))
         layout.addWidget(movement)
 
         orientation = QGroupBox("TCP Orientation")
@@ -100,8 +110,8 @@ class UrTab(QWidget):
         field = self._fields[axis]
         field.setValue(field.value() + direction * field.singleStep())
         self.status_label.setText(
-            f"UI-kommando: {axis}{'+' if direction > 0 else '-'} "
-            "(ikke sendt til robotten endnu).")
+            f"UI command: {axis}{'+' if direction > 0 else '-'} "
+            "(not sent to the robot yet).")
 
     def _current_pose(self):
         return {axis: field.value() for axis, field in self._fields.items()}
@@ -109,31 +119,31 @@ class UrTab(QWidget):
     def _save_position(self):
         name = self.name_edit.text().strip()
         if not name:
-            self.status_label.setText("Angiv et navn før positionen gemmes.")
+            self.status_label.setText("Enter a name before saving the position.")
             return
         self._positions[name] = self._current_pose()
         if not self.position_list.findItems(name, Qt.MatchExactly):
             self.position_list.addItem(name)
         self.name_edit.clear()
-        self.status_label.setText(f"Position '{name}' gemt lokalt i UI'et.")
+        self.status_label.setText(f"Position '{name}' saved locally in the UI.")
 
     def _delete_position(self):
         item = self.position_list.currentItem()
         if item is None:
-            self.status_label.setText("Vælg en position, der skal fjernes.")
+            self.status_label.setText("Select a position to delete.")
             return
         name = item.text()
         del self._positions[name]
         self.position_list.takeItem(self.position_list.row(item))
-        self.status_label.setText(f"Position '{name}' fjernet.")
+        self.status_label.setText(f"Position '{name}' deleted.")
 
     def _move_to_position(self):
         item = self.position_list.currentItem()
         if item is None:
-            self.status_label.setText("Vælg en position, der skal køres til.")
+            self.status_label.setText("Select a position to move to.")
             return
         name = item.text()
         for axis, value in self._positions[name].items():
             self._fields[axis].setValue(value)
         self.status_label.setText(
-            f"Kør til '{name}' er valgt; robotkommando mangler UR-backend.")
+            f"Move to '{name}' selected; the UR backend is not implemented yet.")
