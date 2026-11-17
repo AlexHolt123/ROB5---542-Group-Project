@@ -107,12 +107,6 @@ class HandDriverNode(Node):
             0.0,
             float(self.declare_parameter("keyframe_alignment_limit", 0.10).value),
         )
-        self.keyframe_thumb_scale = max(
-            0.0,
-            min(1.0, float(
-                self.declare_parameter("keyframe_thumb_scale", 0.2).value
-            )),
-        )
 
         # Status publisher first, so startup problems are visible in the UI.
         latched = QoSProfile(depth=1,
@@ -434,8 +428,7 @@ class HandDriverNode(Node):
         desired_thumb = (
             reference["thumb_start"]
             + progress
-            * self.keyframe_thumb_scale
-            * index_delta
+            * (reference["thumb_target"] - reference["thumb_start"])
         )
         correction = desired_thumb - measured["thumb_flexion"]
         correction = max(
