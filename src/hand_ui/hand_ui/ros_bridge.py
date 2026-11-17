@@ -78,8 +78,6 @@ class RosBridge(Node):
 
         self._command_pub = self.create_publisher(String, "/hand/grasp_command", 10)
         self._preshape_pub = self.create_publisher(Float32MultiArray, "/hand/preshape", 10)
-        self._manual_preshape_override_pub = self.create_publisher(
-            String, "/hand/preshape_manual_override", 10)
         self._mode_pub = self.create_publisher(Int32, "/tactile/grasp_mode", 10)
         self._slip_pub = self.create_publisher(Empty, "/sim/slip_event", 10)
 
@@ -167,9 +165,6 @@ class RosBridge(Node):
         current.update({k: float(v) for k, v in positions.items() if k in DIGITS})
         values = [max(0.0, min(1.0, current[d])) for d in DIGITS]
         self._preshape_pub.publish(Float32MultiArray(data=values))
-
-    def publish_manual_preshape_override(self, digit_name):
-        self._manual_preshape_override_pub.publish(String(data=digit_name))
 
     def publish_grasp_mode(self, mode):
         if mode in GRASP_MODES:
