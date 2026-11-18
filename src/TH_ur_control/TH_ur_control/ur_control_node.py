@@ -2,8 +2,8 @@ import numpy as np
 from rtde_control import RTDEControlInterface as RTDEControl
 from rtde_receive import RTDEReceiveInterface as RTDEReceive
 
-rtde_c = RTDEControl("192.168.56.101")
-rtde_r = RTDEReceive("192.168.56.101")
+rtde_c = RTDEControl("192.168.1.100:30004") #50002
+rtde_r = RTDEReceive("192.168.1.100:30004") #50002
 
 # Move to a safe home position using moveJ (joint space)
 # Arguments: joint positions [rad], speed [rad/s], acceleration [rad/s^2]
