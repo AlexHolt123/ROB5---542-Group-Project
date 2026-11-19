@@ -36,7 +36,7 @@ class ForceControllerNode(Node):
 
         self.kp = 0.4
 
-        self.force_deadband = 0.05
+        self.force_deadband = 0.1
 
         self.max_command = 1.0
 
