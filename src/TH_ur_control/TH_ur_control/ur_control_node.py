@@ -1,35 +1,38 @@
 import numpy as np
+import ipaddress
 from rtde_control import RTDEControlInterface as RTDEControl
 from rtde_receive import RTDEReceiveInterface as RTDEReceive
 
-rtde_c = RTDEControl("192.168.1.100:30004") #50002
-rtde_r = RTDEReceive("192.168.1.100:30004") #50002
+class URControl:
+    def __init__(self):
+        self.rtde_c = None
+        self.rtde_r = None
+        self.robot_ip = None
 
-# Move to a safe home position using moveJ (joint space)
-# Arguments: joint positions [rad], speed [rad/s], acceleration [rad/s^2]
-home_q = [-np.pi/2, -np.pi/2, -np.pi/2, -np.pi/2, np.pi/2, 0.0]
-rtde_c.moveJ(home_q, 0.5, 0.5)
+    def connect(self, robot_ip):
+        """Connect to the UR robot using RTDE."""
+        # Validate the IP address
+        try:
+            ipaddress.ip_address(robot_ip)
+        except ValueError as error:
+            raise ValueError(f"Invalid IP-address: {robot_ip}") from error
 
-# Read the TCP pose after arriving at home so moveL targets are always valid
-# Pose: [x, y, z, rx, ry, rz] in meters and axis-angle [rad]
-tcp_pose = rtde_r.getActualTCPPose()
-print("TCP pose at home:", tcp_pose[:3])
+        # Create RTDE connections
+        rtde_c = RTDEControl(robot_ip)
+        rtde_r = RTDEReceive(robot_ip)
 
-# Move 15 cm down in Z using moveL (Cartesian linear move)
-# Arguments: pose, speed [m/s], acceleration [m/s^2]
-pose_down = tcp_pose[:]
-pose_down[2] -= 0.15
-rtde_c.moveL(pose_down, 0.25, 0.5)
+        self.robot_ip = robot_ip
+        self.rtde_c = rtde_c
+        self.rtde_r = rtde_r
 
-# Move 10 cm in X
-pose_side = pose_down[:]
-pose_side[0] += 0.10
-rtde_c.moveL(pose_side, 0.25, 0.5)
+    def get_current_position(self):
+        """Get the current position of the robot's tool center point (TCP)."""
+        if self.rtde_r is None:
+            raise RuntimeError("RTDEReceive interface is not initialized. Call connect() first.")
+        return self.rtde_r.getActualTCPPose()
 
-# Return to home TCP pose
-rtde_c.moveL(tcp_pose, 0.25, 0.5)
-
-# Return to home joint configuration
-rtde_c.moveJ(home_q, 0.5, 0.5)
-
-rtde_c.stopScript()
+    def get_current_joint_positions(self):
+        """Get the current joint positions of the robot."""
+        if self.rtde_r is None:
+            raise RuntimeError("RTDEReceive interface is not initialized. Call connect() first.")
+        return self.rtde_r.getActualQ()
