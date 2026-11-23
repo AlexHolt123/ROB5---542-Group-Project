@@ -24,6 +24,7 @@ setup(
     },
     entry_points={
         'console_scripts': [
+            'ur_control_node = TH_ur_control.ur_control_node:main',
         ],
     },
 )

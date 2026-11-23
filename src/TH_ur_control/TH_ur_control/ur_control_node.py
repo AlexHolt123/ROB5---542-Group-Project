@@ -3,6 +3,15 @@ import ipaddress
 from rtde_control import RTDEControlInterface as RTDEControl
 from rtde_receive import RTDEReceiveInterface as RTDEReceive
 
+import rclpy
+from rclpy.node import Node
+from std_msgs.msg import Empty, String, Float64MultiArray
+
+MAX_LINEAR_VELOCITY = 0.25 # m/s
+MAX_LINEAR_ACCELERATION = 0.5 # m/s²
+MAX_JOINT_VELOCITY = 1.0 # rad/s
+MAX_JOINT_ACCELERATION = 1.0 # rad/s²
+
 class URControl:
     def __init__(self):
         self.rtde_c = None
@@ -32,16 +41,15 @@ class URControl:
         """Disconnect from the UR robot."""
         if self.rtde_c is not None:
             try:
-                self.rtde_c.jogStop()
-                self.rtde_c.stopL(1.0)
-                self.rtde_c.stopJ(1.0)
-            except Exception as error:
-                print(f"Warning: could not stop robot before disconnect: {error}")
-            finally:
                 self.rtde_c.disconnect()
+            except Exception as error:
+                print(f"Warning: could not disconnect control: {error}")
 
         if self.rtde_r is not None:
-            self.rtde_r.disconnect()
+            try:
+                self.rtde_r.disconnect()
+            except Exception as error:
+                print(f"Warning: could not disconnect receive: {error}")
 
         self.rtde_c = None
         self.rtde_r = None
@@ -63,12 +71,12 @@ class URControl:
         """Stop the robot's motion."""
         if self.rtde_c is None:
             raise RuntimeError("RTDEControl interface is not initialized. Call connect() first.")
-        self.rtde_c.jogStop()
+        self.jog_stop()
         self.rtde_c.stopL(1.0)
         self.rtde_c.stopJ(1.0)
         return True
 
-    def move_l(self, position, speed=0.25, acceleration=0.5, asynchronous=False):
+    def move_l(self, position, speed, acceleration, asynchronous=False):
         """Move the robot linearly to a specified position."""
         if self.rtde_c is None:
             raise RuntimeError("RTDEControl interface is not initialized. Call connect() first.")
@@ -89,7 +97,7 @@ class URControl:
         
         return self.rtde_c.moveL(position, speed, acceleration, asynchronous)
 
-    def move_j(self, joint_positions, speed=0.25, acceleration=0.5, asynchronous=False):
+    def move_j(self, joint_positions, speed, acceleration, asynchronous=False):
         """Move the robot to specified joint positions."""
         if self.rtde_c is None:
             raise RuntimeError("RTDEControl interface is not initialized. Call connect() first.")
@@ -133,3 +141,122 @@ class URControl:
         if self.rtde_c is None:
             raise RuntimeError("RTDEControl interface is not initialized. Call connect() first.")
         return self.rtde_c.jogStop()
+
+
+class UI_to_UR(Node):
+    """ROS 2 adapter for the robot-independent URControl class."""
+
+    def __init__(self):
+        super().__init__("ur_control_node")
+        self.robot = URControl()
+        self.create_subscription(String, "/ur/robot_ip", self.robot_ip_callback, 10)
+        self.create_subscription(Empty, "/ur/stop", self.stop_callback, 10)
+        self.get_logger().info("UR control node started. Waiting for /ur/robot_ip.")
+        self.create_subscription(Float64MultiArray, "/ur/moveL_command", self.move_l_callback, 10)
+        self.create_subscription(Float64MultiArray, "/ur/moveJ_command", self.move_j_callback, 10)
+        self.create_subscription(Float64MultiArray, "/ur/jog_command", self.jog_callback, 10)
+
+    def robot_ip_callback(self, message):
+        robot_ip = message.data.strip()
+        try:
+            if self.robot.rtde_c is not None or self.robot.rtde_r is not None:
+                self.robot.disconnect()
+            self.robot.connect(robot_ip)
+            self.get_logger().info(f"Connected to UR robot at {robot_ip}.")
+        except Exception as error:
+            self.get_logger().error(f"Could not connect to UR robot at {robot_ip}: {error}")
+
+    def stop_callback(self, message):
+        try:
+            self.robot.stop_robot()
+            self.get_logger().info("Jog and robot stopped.")
+
+        except RuntimeError as error:
+            self.get_logger().error(f"Could not stop the UR robot: {error}")
+
+    def move_l_callback(self, message):
+        try:
+            if len(message.data) != 8:
+                raise ValueError("moveL requires 8 values: [x, y, z, rx, ry, rz, speed, acceleration]")
+
+            position = [float(value) for value in message.data[:6]]
+            speed_override = float(message.data[6])
+            acceleration_override = float(message.data[7])
+        except (TypeError, ValueError) as error:
+            self.get_logger().error(f"Invalid moveL message: {error}")
+            return
+
+        try:
+            speed = MAX_LINEAR_VELOCITY * speed_override
+            acceleration = MAX_LINEAR_ACCELERATION * acceleration_override
+            success = self.robot.move_l(position, speed=speed, acceleration=acceleration, asynchronous=True)
+            if not success:
+                raise RuntimeError("moveL was rejected by RTDE.")
+            self.get_logger().info(f"moveL command sent: position={position}, "f"speed={speed}, acceleration={acceleration}")
+        except (RuntimeError, TypeError, ValueError) as error:
+            self.get_logger().error(f"Could not execute moveL: {error}")
+        
+    def move_j_callback(self, message):
+        try:
+            if len(message.data) != 8:
+                raise ValueError("moveJ requires 8 values: [J1, J2, J3, J4, J5, J6, speed, acceleration]")
+
+            joint_positions = [float(value) for value in message.data[:6]]
+            speed_override = float(message.data[6])
+            acceleration_override = float(message.data[7])
+        except (TypeError, ValueError) as error:
+            self.get_logger().error(f"Invalid moveJ message: {error}")
+            return
+
+        try:
+            speed = MAX_JOINT_VELOCITY * speed_override
+            acceleration = MAX_JOINT_ACCELERATION * acceleration_override
+            success = self.robot.move_j(joint_positions, speed=speed, acceleration=acceleration, asynchronous=True)
+            if not success:
+                raise RuntimeError("moveJ was rejected by RTDE.")
+            self.get_logger().info(f"moveJ command sent: joints={joint_positions}, "f"speed={speed}, acceleration={acceleration}")
+        except (RuntimeError, TypeError, ValueError) as error:
+            self.get_logger().error(f"Could not execute moveJ: {error}")
+
+    def jog_callback(self, message):
+        try:
+            if len(message.data) != 6:
+                raise ValueError("jog requires 6 values: [vx, vy, vz, wx, wy, wz]")
+
+            speed_vector = [float(value) for value in message.data]
+
+        except (TypeError, ValueError) as error:
+            self.get_logger().error(f"Invalid jog message: {error}")
+            return
+
+        try:
+            success = self.robot.jog_start(speed_vector)
+            if not success:
+                raise RuntimeError("jogStart was rejected by RTDE.")
+            self.get_logger().info(f"Jog started: speed_vector={speed_vector}")
+
+        except (RuntimeError, TypeError, ValueError) as error:
+            self.get_logger().error(f"Could not start jog: {error}")
+
+    def destroy_node(self):
+        if self.robot is not None:
+            try:
+                self.robot.stop_robot()
+            except Exception as error:
+                print(f"Warning: could not stop robot: {error}")
+
+            self.robot.disconnect()
+
+        super().destroy_node()
+
+
+def main(args=None):
+    rclpy.init(args=args)
+    node = UI_to_UR()
+    try:
+        rclpy.spin(node)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        node.destroy_node()
+        rclpy.shutdown()
