@@ -37,6 +37,7 @@ import rclpy
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import QoSProfile, DurabilityPolicy, ReliabilityPolicy
+from rcl_interfaces.msg import SetParametersResult
 
 from sensor_msgs.msg import JointState
 from std_msgs.msg import Float32MultiArray, Int32, Int32MultiArray, String
@@ -99,6 +100,11 @@ class HandDriverNode(Node):
             for field in defaults.__dataclass_fields__
         })
         self.grasp_mode = int(self.declare_parameter("grasp_mode", 1).value)
+        self.pinch_min_torque_nm = max(
+            0.0,
+            float(self.declare_parameter("pinch_min_torque_nm", 0.10).value),
+        )
+        self.add_on_set_parameters_callback(self._parameter_callback)
 
         # Status publisher first, so startup problems are visible in the UI.
         latched = QoSProfile(depth=1,
@@ -152,6 +158,37 @@ class HandDriverNode(Node):
 
         mode = "SIMULATION" if self.sim else f"HARDWARE {self.port} @ {self.baud}"
         self._set_status(f"READY ({mode})")
+
+    def _parameter_callback(self, parameters):
+        for parameter in parameters:
+            if parameter.name != "pinch_min_torque_nm":
+                continue
+
+            new_minimum = max(0.0, float(parameter.value))
+            if new_minimum == self.pinch_min_torque_nm:
+                continue
+
+            self.pinch_min_torque_nm = new_minimum
+            ceiling = max(
+                self.settings.preshape_torque_nm,
+                self.settings.approach_torque_nm,
+                self.settings.force_torque_nm,
+                self.pinch_min_torque_nm,
+            )
+
+            if not self.sim:
+                for motor in self.motors.values():
+                    motor.torque_disable()
+                    motor.set_torque_limit(ceiling)
+                    motor.torque_enable()
+
+            self.get_logger().info(
+                f"Pinch minimum torque set to "
+                f"{self.pinch_min_torque_nm:.2f} Nm "
+                f"(hard ceiling {ceiling:.2f} Nm)"
+            )
+
+        return SetParametersResult(successful=True)
 
     # Setup ---------------------------------------------------------------
 
@@ -232,7 +269,12 @@ class HandDriverNode(Node):
     def _setup_motors(self):
         """Put every motor in current-based position mode."""
         s = self.settings
-        ceiling = max(s.preshape_torque_nm, s.approach_torque_nm, s.force_torque_nm)
+        ceiling = max(
+            s.preshape_torque_nm,
+            s.approach_torque_nm,
+            s.force_torque_nm,
+            self.pinch_min_torque_nm,
+        )
         for motor in self.motors.values():
             # >>> FROM OLD PROJECT: calibrator.py, Calibrator._move_to_limit
             # (same calls as motion.py, MotionPlayer._ensure_position_mode, plus
@@ -354,6 +396,13 @@ class HandDriverNode(Node):
                 goals[digit], torques[digit] = tactile.step(
                     dt, measured[digit], self.target_force[i],
                     self.actuator_command[i], command_age)
+            if self.grasp_mode == 1:
+                for i in GRASP_MODES[1]["active_fingers"]:
+                    digit = TACTILE_DIGITS[i]
+                    torques[digit] = max(
+                        torques[digit],
+                        self.pinch_min_torque_nm,
+                    )
             for digit in ("thumb_abduction", "index_abduction"):
                 goals[digit] = self.preshape[digit]
                 torques[digit] = self.settings.preshape_torque_nm
@@ -439,4 +488,3 @@ def main(args=None):
 
 if __name__ == "__main__":
     main()
-
