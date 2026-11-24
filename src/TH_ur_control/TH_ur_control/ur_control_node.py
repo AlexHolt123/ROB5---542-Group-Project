@@ -138,25 +138,54 @@ class UI_to_UR(Node):
         self.create_subscription(String, "/ur/robot_ip", self.robot_ip_callback, 10)
         self.create_subscription(Empty, "/ur/disconnect", self.disconnect_callback, 10)
         self.create_subscription(Empty, "/ur/stop", self.stop_callback, 10)
+        self.create_subscription(Empty, "/ur/resume_control", self.resume_callback, 10)
         self.get_logger().info("UR control node started. Waiting for /ur/robot_ip.")
         self.create_subscription(Float64MultiArray, "/ur/moveL_command", self.move_l_callback, 10)
         self.create_subscription(Float64MultiArray, "/ur/moveJ_command", self.move_j_callback, 10)
 
+    def robot_status(self):
+        r, c = self.robot.rtde_r, self.robot.rtde_c
+        if r is None and c is None:
+            return "DISCONNECTED"
+        if not (r is not None and r.isConnected()):
+            return "NOT_READY: RTDE Receive disconnected"
+        if r.getRobotMode() != 7 or r.getSafetyMode() not in (1, 2):
+            return "NOT_READY: robot mode or safety mode"
+        if not (c is not None and c.isConnected()):
+            return "NOT_READY: RTDE Control disconnected"
+        if not c.isProgramRunning():
+            return "TEACHING"
+        if self.robot.motion_type is not None:
+            if c.getAsyncOperationProgress() >= 0:
+                return "MOVING"
+            self.robot.motion_type = None
+        return "READY"
+
     def publish_state(self):
         try:
-            r, c = self.robot.rtde_r, self.robot.rtde_c
-            if r is None and c is None:
-                self.status_pub.publish(String(data="DISCONNECTED"))
-                return
-            ready = (r is not None and c is not None and r.isConnected()
-                     and c.isConnected() and r.getRobotMode() == 7
-                     and r.getSafetyMode() in (1, 2) and c.isProgramRunning())
-            if ready:
+            r = self.robot.rtde_r
+            if r is not None and r.isConnected():
                 self.tcp_pub.publish(Float64MultiArray(data=list(r.getActualTCPPose())))
                 self.joint_pub.publish(Float64MultiArray(data=list(r.getActualQ())))
-            self.status_pub.publish(String(data="READY" if ready else "NOT_READY"))
-        except Exception:
-            self.status_pub.publish(String(data="NOT_READY"))
+            self.status_pub.publish(String(data=self.robot_status()))
+        except Exception as error:
+            self.status_pub.publish(String(data=f"NOT_READY: {error}"))
+
+    def resume_callback(self, message):
+        try:
+            if self.robot_status() != "TEACHING":
+                raise RuntimeError("Resume requires TEACHING status")
+            r, c = self.robot.rtde_r, self.robot.rtde_c
+            if any(abs(v) > 0.01 for v in r.getActualQd()):
+                raise RuntimeError("Robot must be stationary before resuming control")
+            if not c.reuploadScript():
+                raise RuntimeError("RTDE script upload failed")
+            self.robot.motion_type = None
+            self.result_pub.publish(String(data="Control script uploaded; waiting for READY"))
+        except Exception as error:
+            self.result_pub.publish(String(data=f"Resume failed: {error}"))
+            self.get_logger().error(f"Resume failed: {error}")
+        self.publish_state()
 
     def robot_ip_callback(self, message):
         robot_ip = message.data.strip()
@@ -206,7 +235,7 @@ class UI_to_UR(Node):
             if not (0 < speed_override <= 1 and 0 < acceleration_override <= 1):
                 raise ValueError("Overrides must be in (0, 1]")
             r, c = self.robot.rtde_r, self.robot.rtde_c
-            if not (r and c and r.isConnected() and c.isConnected() and r.getRobotMode() == 7 and r.getSafetyMode() in (1, 2) and c.isProgramRunning()):
+            if self.robot_status() != "READY":
                 raise RuntimeError("Robot not ready")
             speed = MAX_LINEAR_VELOCITY * speed_override
             acceleration = MAX_LINEAR_ACCELERATION * acceleration_override
@@ -235,7 +264,7 @@ class UI_to_UR(Node):
             if not (0 < speed_override <= 1 and 0 < acceleration_override <= 1):
                 raise ValueError("Overrides must be in (0, 1]")
             r, c = self.robot.rtde_r, self.robot.rtde_c
-            if not (r and c and r.isConnected() and c.isConnected() and r.getRobotMode() == 7 and r.getSafetyMode() in (1, 2) and c.isProgramRunning()):
+            if self.robot_status() != "READY":
                 raise RuntimeError("Robot not ready")
             speed = MAX_JOINT_VELOCITY * speed_override
             acceleration = MAX_JOINT_ACCELERATION * acceleration_override

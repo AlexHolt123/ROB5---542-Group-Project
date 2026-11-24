@@ -75,6 +75,7 @@ class RosBridge(Node):
             self.create_subscription(typ, topic, lambda msg, k=key: self._on_ur(k, msg), 10)
         self._ur_ip = self.create_publisher(String, "/ur/robot_ip", 10)
         self._ur_disconnect = self.create_publisher(Empty, "/ur/disconnect", 10)
+        self._ur_resume = self.create_publisher(Empty, "/ur/resume_control", 10)
         self._ur_stop = self.create_publisher(Empty, "/ur/stop", 10)
         self._ur_l = self.create_publisher(Float64MultiArray, "/ur/moveL_command", 10)
         self._ur_j = self.create_publisher(Float64MultiArray, "/ur/moveJ_command", 10)
@@ -132,6 +133,9 @@ class RosBridge(Node):
         with self._lock:
             self._ur.clear()
         self._ur_disconnect.publish(Empty())
+
+    def publish_ur_resume(self):
+        self._ur_resume.publish(Empty())
 
     def publish_ur_stop(self):
         self._ur_stop.publish(Empty())

@@ -12,3 +12,4 @@ build/
 install/
 log/
 logs/sensor_log.csv
+docker-data/

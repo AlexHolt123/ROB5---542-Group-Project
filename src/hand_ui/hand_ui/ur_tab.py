@@ -42,7 +42,7 @@ MOVE_STYLE = """
 
 
 class UrTab(QWidget):
-    """Manual TCP controls and a local list of saved TCP poses."""
+    """Saved-position controls with TCP poses and joint angles."""
 
     CARTESIAN_AXES = ("X", "Y", "Z", "Rx", "Ry", "Rz")
     JOINT_AXES = ("J1", "J2", "J3", "J4", "J5", "J6")
@@ -84,6 +84,11 @@ class UrTab(QWidget):
         connection_layout.addStretch(1)
         layout.addWidget(connection)
 
+        self.resume_button = QPushButton("Resume control")
+        self.resume_button.clicked.connect(self._resume_control)
+        self.resume_button.setEnabled(False)
+        layout.addWidget(self.resume_button)
+
         stop_button = QPushButton("STOP ROBOT")
         stop_button.setStyleSheet(STOP_STYLE)
         stop_button.setToolTip("Software stop; not a safety-rated emergency stop")
@@ -119,7 +124,7 @@ class UrTab(QWidget):
         pose_form = QFormLayout(pose_group)
         self._pose_form = pose_form
         type_row = QHBoxLayout()
-        type_row.addWidget(QLabel("Position type:"))
+        type_row.addWidget(QLabel("Display coordinates:"))
         self.position_type_combo = QComboBox()
         self.position_type_combo.addItems(["Cartesian", "Joint"])
         self.position_type_combo.currentTextChanged.connect(self._update_pose_fields)
@@ -153,7 +158,6 @@ class UrTab(QWidget):
         saved_layout.addLayout(name_row)
 
         self.position_list = QListWidget()
-        self.position_list.currentItemChanged.connect(self._on_position_selected)
         saved_layout.addWidget(self.position_list)
         move_type_row = QHBoxLayout()
         move_type_row.addWidget(QLabel("Movement method:"))
@@ -203,6 +207,13 @@ class UrTab(QWidget):
         self.status_label.setText(
             f"{position_type} position fields selected.")
 
+    def _resume_control(self):
+        status, age = self.bridge.snapshot()["ur"].get("status", ("NOT_READY", float("inf")))
+        if status != "TEACHING" or age >= 1 or self._disconnect_pending:
+            return
+        self.bridge.publish_ur_resume()
+        self.status_label.setText("Resume control requested.")
+
     def _stop_robot(self):
         self.bridge.publish_ur_stop()
         self.status_label.setText("Stop requested.")
@@ -236,12 +247,14 @@ class UrTab(QWidget):
         self.connect_button.setEnabled(not fresh or status == "DISCONNECTED")
         self.disconnect_button.setEnabled(not fresh or status != "DISCONNECTED")
         ready = fresh and status == "READY" and not self._disconnect_pending
-        self.save_button.setEnabled(ready)
-        self.move_button.setEnabled(ready)
+        self.resume_button.setEnabled(fresh and status == "TEACHING" and not self._disconnect_pending)
+        self.move_button.setEnabled(ready and self.position_list.currentItem() is not None)
         kind = self.position_type_combo.currentText()
         axes = self.CARTESIAN_AXES if kind == "Cartesian" else self.JOINT_AXES
         values, age = ur.get("tcp" if kind == "Cartesian" else "joints", ([], float("inf")))
-        if ready and age < 0.5 and len(values) == 6:
+        pose_valid = age < 0.5 and len(values) == 6 and all(map(math.isfinite, values))
+        self.save_button.setEnabled(fresh and status in ("READY", "TEACHING") and self._valid_pose(ur, "tcp") and self._valid_pose(ur, "joints") and not self._disconnect_pending)
+        if fresh and status != "DISCONNECTED" and pose_valid:
             for axis, value in zip(axes, values):
                 self._fields[axis].setValue(value)
         result = ur.get("result")
@@ -251,20 +264,28 @@ class UrTab(QWidget):
             if result[0].startswith("Disconnect failed:"):
                 self._disconnect_pending = False
 
+    @staticmethod
+    def _valid_pose(ur, key):
+        values, age = ur.get(key, ([], float("inf")))
+        return age < 0.5 and len(values) == 6 and all(map(math.isfinite, values))
+
     def _current_pose(self):
-        kind = self.position_type_combo.currentText()
-        axes = self.CARTESIAN_AXES if kind == "Cartesian" else self.JOINT_AXES
         ur = self.bridge.snapshot()["ur"]
         status, status_age = ur.get("status", ("NOT_READY", float("inf")))
-        values, age = ur.get("tcp" if kind == "Cartesian" else "joints", ([], float("inf")))
-        if status != "READY" or status_age >= 1 or age >= 0.5 or len(values) != 6 or not all(map(math.isfinite, values)):
-            raise RuntimeError("No fresh robot position available.")
-        return {"type": kind, "values": dict(zip(axes, values))}
+        if (self._disconnect_pending or status not in ("READY", "TEACHING")
+                or status_age >= 1 or not self._valid_pose(ur, "tcp")
+                or not self._valid_pose(ur, "joints")):
+            raise RuntimeError("No fresh TCP pose and joint positions available.")
+        return {"tcp_pose": list(ur["tcp"][0]),
+                "joint_positions": list(ur["joints"][0])}
 
     def _save_position(self):
         name = self.name_edit.text().strip()
         if not name:
             self.status_label.setText("Enter a name before saving the position.")
+            return
+        if name in self._positions:
+            self.status_label.setText("A position with that name already exists.")
             return
         try:
             self._positions[name] = self._current_pose()
@@ -275,15 +296,6 @@ class UrTab(QWidget):
             self.position_list.addItem(name)
         self.name_edit.clear()
         self.status_label.setText(f"Position '{name}' saved locally in the UI.")
-
-    def _on_position_selected(self, item, _previous):
-        if item is None:
-            return
-        position = self._positions[item.text()]
-        position_type = position["type"]
-        self.position_type_combo.setCurrentText(position_type)
-        self.move_type_combo.setCurrentText(
-            "Cartesian (moveL)" if position_type == "Cartesian" else "Joint (moveJ)")
 
     def _rename_position(self):
         item = self.position_list.currentItem()
@@ -333,21 +345,11 @@ class UrTab(QWidget):
             "Cartesian" if self.move_type_combo.currentText().startswith("Cartesian")
             else "Joint"
         )
-        if selected_type != position["type"]:
-            self.status_label.setText(
-                f"'{name}' is a {position['type']} position. "
-                f"Select {position['type']} ({'moveL' if position['type'] == 'Cartesian' else 'moveJ'}) "
-                "to use it.")
-            self.move_type_combo.setCurrentText(
-                "Cartesian (moveL)"
-                if position["type"] == "Cartesian" else "Joint (moveJ)")
-            return
-        self.position_type_combo.setCurrentText(selected_type)
         status, age = self.bridge.snapshot()["ur"].get("status", ("NOT_READY", float("inf")))
-        if status != "READY" or age >= 1:
+        if self._disconnect_pending or status != "READY" or age >= 1:
             self.status_label.setText("Robot not ready.")
             return
-        axes = self.CARTESIAN_AXES if selected_type == "Cartesian" else self.JOINT_AXES
-        self.bridge.publish_ur_move(selected_type, [position["values"][a] for a in axes],
+        key = "tcp_pose" if selected_type == "Cartesian" else "joint_positions"
+        self.bridge.publish_ur_move(selected_type, position[key],
                                     self.speed_slider.value()/100, self.acceleration_slider.value()/100)
         self.status_label.setText(f"Move to '{name}' requested.")
