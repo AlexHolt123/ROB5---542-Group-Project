@@ -50,7 +50,7 @@ def main(args=None):
     app = QApplication(sys.argv)
     grasp_tab = GraspTab(bridge, show_sim_tools=show_sim_tools)
     sensor_tab = SensorTab(history_seconds=bridge.history_seconds)
-    ur_tab = UrTab()
+    ur_tab = UrTab(bridge)
     window = RosMotionEditorWindow(
         HandProxy(bridge),
         front_tabs=[(grasp_tab, "Grasp"), (ur_tab, "UR Robot")],
@@ -66,6 +66,7 @@ def main(args=None):
         snap = bridge.snapshot()
         grasp_tab.refresh(snap)
         sensor_tab.refresh(snap)
+        ur_tab.refresh(snap)
         status.setText(f"Driver: {snap['status']}")
 
     timer = QTimer()
