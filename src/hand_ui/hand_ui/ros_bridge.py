@@ -30,7 +30,7 @@ from rclpy.qos import (
 )
 
 from sensor_msgs.msg import JointState
-from std_msgs.msg import Empty, Float32MultiArray, Int32, Int32MultiArray, String
+from std_msgs.msg import Empty, Float64MultiArray, Float32MultiArray, Int32, Int32MultiArray, String
 
 from hand_driver.hand_layout import DIGITS, GRASP_MODES
 
@@ -67,6 +67,18 @@ class RosBridge(Node):
         self._joints_seen = 0.0
         self._status = "Waiting for hand_driver_node..."
         self._grasp_mode = 1
+        self._ur = {}
+        for topic, key, typ in [("/ur/tcp_pose", "tcp", Float64MultiArray),
+                                ("/ur/joint_positions", "joints", Float64MultiArray),
+                                ("/ur/status", "status", String),
+                                ("/ur/command_result", "result", String)]:
+            self.create_subscription(typ, topic, lambda msg, k=key: self._on_ur(k, msg), 10)
+        self._ur_ip = self.create_publisher(String, "/ur/robot_ip", 10)
+        self._ur_disconnect = self.create_publisher(Empty, "/ur/disconnect", 10)
+        self._ur_resume = self.create_publisher(Empty, "/ur/resume_control", 10)
+        self._ur_stop = self.create_publisher(Empty, "/ur/stop", 10)
+        self._ur_l = self.create_publisher(Float64MultiArray, "/ur/moveL_command", 10)
+        self._ur_j = self.create_publisher(Float64MultiArray, "/ur/moveJ_command", 10)
 
         for topic, (key, msg_type, qos) in FINGER_TOPICS.items():
             self.create_subscription(
@@ -103,9 +115,34 @@ class RosBridge(Node):
 
     def stop(self):
         self._executor.shutdown()
+        self._thread.join()
         self.destroy_node()
 
     # Callbacks (ROS thread) ----------------------------------------------
+
+    def _on_ur(self, key, msg):
+        with self._lock:
+            self._ur[key] = (msg.data if isinstance(msg.data, str) else list(msg.data), self._now())
+
+    def publish_ur_ip(self, ip):
+        with self._lock:
+            self._ur.clear()
+        self._ur_ip.publish(String(data=ip))
+
+    def publish_ur_disconnect(self):
+        with self._lock:
+            self._ur.clear()
+        self._ur_disconnect.publish(Empty())
+
+    def publish_ur_resume(self):
+        self._ur_resume.publish(Empty())
+
+    def publish_ur_stop(self):
+        self._ur_stop.publish(Empty())
+
+    def publish_ur_move(self, kind, values, speed, acceleration):
+        pub = self._ur_l if kind == "Cartesian" else self._ur_j
+        pub.publish(Float64MultiArray(data=[*values, speed, acceleration]))
 
     def _now(self):
         return time.monotonic() - self._start
@@ -145,6 +182,7 @@ class RosBridge(Node):
             now = self._now()
             return {
                 "now": now,
+                "ur": {k: (v, now-t) for k, (v,t) in self._ur.items()},
                 "latest": {k: list(v) for k, v in self._latest.items()},
                 "age": {k: now - t if t else None for k, t in self._last_seen.items()},
                 "history": {k: list(v) for k, v in self._history.items()},

@@ -1,0 +1,19 @@
+services:
+  rob5:
+    build: .
+    image: rob5:jazzy
+    network_mode: host
+    init: true
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    environment:
+      DISPLAY: ${DISPLAY:-:0}
+      XAUTHORITY: /tmp/rob5.xauth
+      QT_X11_NO_MITSHM: "1"
+      HOME: /home/rob5
+      ROS_DOMAIN_ID: ${ROS_DOMAIN_ID:-0}
+    volumes:
+      - /tmp/.X11-unix:/tmp/.X11-unix:ro
+      - ${ROB5_XAUTH:?Run source docker-env.sh first}:/tmp/rob5.xauth:ro
+      - ./docker-data/home:/home/rob5
+      - ./docker-data/logs:/workspace/logs
+    command: ["ros2", "launch", "hand_bringup", "hand.launch.py", "sensors:=sim", "motors:=sim", "ur:=true"]

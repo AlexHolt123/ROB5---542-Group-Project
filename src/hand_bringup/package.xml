@@ -16,6 +16,7 @@
   <exec_depend>TH_tactile_control</exec_depend>
   <exec_depend>hand_driver</exec_depend>
   <exec_depend>hand_ui</exec_depend>
+  <exec_depend>TH_ur_control</exec_depend>
 
   <export>
     <build_type>ament_python</build_type>

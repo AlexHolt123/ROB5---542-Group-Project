@@ -27,7 +27,8 @@ import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, LogInfo, OpaqueFunction
+from launch.actions import DeclareLaunchArgument, LogInfo, OpaqueFunction, IncludeLaunchDescription
+from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
@@ -79,6 +80,11 @@ def _nodes(context):
                  name="hand_ui_node", output="screen",
                  parameters=[{"show_sim_tools": sensors == "sim"}]))
 
+    if LaunchConfiguration("ur").perform(context).lower() in ("true", "1", "yes"):
+        actions.append(IncludeLaunchDescription(PythonLaunchDescriptionSource(
+            os.path.join(get_package_share_directory("TH_ur_control"),
+                         "launch", "ur.launch.py"))))
+
     return actions
 
 
@@ -94,5 +100,7 @@ def generate_launch_description():
                               description="start the hand_ui window"),
         DeclareLaunchArgument("driver_params", default_value=default_params,
                               description="parameter file for hand_driver_node"),
+        DeclareLaunchArgument("ur", default_value="true",
+                              description="start UR control node"),
         OpaqueFunction(function=_nodes),
     ])

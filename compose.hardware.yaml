@@ -1,0 +1,8 @@
+services:
+  rob5:
+    devices:
+      - /dev/ttyACM0:/dev/ttyACM0
+      - /dev/ttyUSB0:/dev/ttyUSB0
+    group_add:
+      - "${SERIAL_GID:?Set SERIAL_GID to the serial device group ID}"
+    command: ["ros2", "launch", "hand_bringup", "hand.launch.py", "sensors:=real", "motors:=real", "ur:=true"]

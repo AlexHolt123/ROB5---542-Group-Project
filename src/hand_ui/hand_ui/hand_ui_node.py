@@ -21,6 +21,7 @@ from hand_ui.legacy import motion_editor_lib
 from hand_ui.legacy_adapters import HandProxy, RosMotionEditorWindow
 from hand_ui.ros_bridge import RosBridge
 from hand_ui.sensor_tab import SensorTab
+from hand_ui.ur_tab import UrTab
 
 REFRESH_HZ = 20
 
@@ -49,9 +50,10 @@ def main(args=None):
     app = QApplication(sys.argv)
     grasp_tab = GraspTab(bridge, show_sim_tools=show_sim_tools)
     sensor_tab = SensorTab(history_seconds=bridge.history_seconds)
+    ur_tab = UrTab(bridge)
     window = RosMotionEditorWindow(
         HandProxy(bridge),
-        front_tabs=[(grasp_tab, "Grasp")],
+        front_tabs=[(grasp_tab, "Grasp"), (ur_tab, "UR Robot")],
         back_tabs=[(sensor_tab, "Sensors")],
     )
     window.show()
@@ -64,6 +66,7 @@ def main(args=None):
         snap = bridge.snapshot()
         grasp_tab.refresh(snap)
         sensor_tab.refresh(snap)
+        ur_tab.refresh(snap)
         status.setText(f"Driver: {snap['status']}")
 
     timer = QTimer()

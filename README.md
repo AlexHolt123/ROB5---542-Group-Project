@@ -326,6 +326,7 @@ The UI starts with:
 
 ```bash
 ros2 run hand_ui hand_ui_node
+ros2 launch TH_ur_control ur.launch.py
 ```
 
 Use `show_sim_tools:=false` when connecting to real sensors:
@@ -1974,6 +1975,168 @@ log/
 The recommended way to start the complete system is the combined launch file.
 It starts the sensor source, tactile controller, hand driver and optional UI.
 
+## Recommended: Running With Docker (Ubuntu Linux)
+
+The Docker image includes ROS2 Jazzy, PyQt5, the Dynamixel SDK and `ur_rtde`.
+These do not need to be installed on the host for the Docker workflow. Docker
+Engine and the Docker Compose v2 plugin must already be installed. A graphical
+X11 or XWayland session is required for the UI.
+
+### First-time setup and full simulation
+
+Open a terminal in the repository root (the directory containing `Dockerfile`
+and `compose.yaml`):
+
+```bash
+docker --version
+docker compose version
+source docker-env.sh
+docker compose build
+docker compose up
+```
+
+The environment script sets the host UID/GID and Xauthority path and creates
+local runtime directories. Source it in each new host terminal before running
+Compose commands. The first build downloads dependencies and builds the ROS2
+workspace. Subsequent builds can reuse cached layers.
+
+The default Compose service `rob5` starts the combined launch file with simulated
+tactile sensors, simulated hand motors, the UI and UR control. No Raspberry Pi
+Pico, tactile sensors, Dynamixel motors or physical UR5 are required. The UR
+control node is started, but the robot connection is requested from the UI.
+
+### Testing the UI with URSim
+
+1. Start the UR5 CB3 URSim container separately using your existing URSim setup.
+   URSim is not included in this project's Compose file. Ensure its IP address
+   is reachable from the Linux host and the simulated robot is powered on and
+   ready in PolyScope.
+2. Start the ROB5 container using the simulation commands above.
+3. In the UR tab, enter the actual URSim IP address (for example,
+   `192.168.56.101` if that is the address assigned to your simulator).
+4. Click **Connect** and check the robot status and live TCP/joint values.
+5. Use PolyScope to place the simulated robot at two distinct, reachable poses
+   and save each current position in the UI. Test Rename and Delete as needed.
+6. Select a saved position and test MoveJ and MoveL separately at low speed.
+   Check Stop and Disconnect, then reconnect. A software stop is not a
+   safety-rated emergency stop.
+
+This tests the UR interface and simulated hand software, not physical tactile
+measurements or actuator performance. Host networking is used by the ROB5
+container; it does not automatically make an unreachable URSim address reachable.
+
+### Inspecting ROS2 inside the running container
+
+Open another terminal in the repository root:
+
+```bash
+source docker-env.sh
+docker compose exec rob5 bash
+source /opt/ros/jazzy/setup.bash
+source /workspace/install/setup.bash
+ros2 node list
+ros2 topic list
+python3 -c "import rtde_control, rtde_receive; print('RTDE OK')"
+```
+
+Run any of the following individually to inspect the UR interface:
+
+```bash
+ros2 topic echo /ur/robot_ip
+ros2 topic echo /ur/status
+ros2 topic echo /ur/tcp_pose
+ros2 topic echo /ur/joint_positions
+ros2 topic echo /ur/command_result
+ros2 topic echo /ur/disconnect
+```
+
+Press Ctrl+C to stop an echo. An empty message (`{}`) on `/ur/disconnect`
+is expected when the Disconnect button publishes. It does not itself confirm
+that the robot has disconnected; check the status and command result.
+Type `exit` to leave the container shell.
+
+### Launch options and individual nodes
+
+The combined launch file accepts `sensors:=sim|real`, `motors:=sim|real`,
+`ui:=true|false`, `ur:=true|false`, and `driver_params:=<YAML path>`.
+The default values are `sim`, `sim`, `true`, `true`, and the installed driver
+configuration respectively.
+
+For an alternative launch, first stop the normal service to avoid duplicate
+nodes or competing robot connections. From the repository root:
+
+```bash
+source docker-env.sh
+docker compose down
+docker compose run --rm rob5 ros2 launch hand_bringup hand.launch.py ui:=false
+```
+
+To run only the UR control node instead:
+
+```bash
+docker compose run --rm rob5 ros2 launch TH_ur_control ur.launch.py
+```
+
+### Running with physical hand hardware
+
+Only use the hardware override after verifying wiring, serial ports, motor IDs,
+communication settings, mechanical limits and the physical emergency-stop
+procedure. Keep the physical robot disconnected until its operation has been
+validated separately.
+
+```bash
+ls -l /dev/ttyACM0 /dev/ttyUSB0
+source docker-env.sh
+export SERIAL_GID=$(getent group dialout | cut -d: -f3)
+docker compose -f compose.yaml -f compose.hardware.yaml up --build
+```
+
+The override maps `/dev/ttyACM0` (Pico) and `/dev/ttyUSB0` (Dynamixel bus) and
+sets both sensors and motors to `real`. Verify the actual device paths and
+owning group on your computer; adjust the override and `SERIAL_GID` if needed.
+Both devices must exist for this override. Do not touch the piezoelectric
+sensors during initial idle-noise calibration. This override is not needed
+for URSim testing.
+
+### Updating code, logs and shutdown
+
+Source files are copied into the image during build, not mounted live. After
+editing Python code, launch files or dependencies, rebuild and restart:
+
+```bash
+source docker-env.sh
+docker compose up --build
+```
+
+For a hardware session, use the same two Compose files as above when rebuilding
+or shutting down. Inspect logs with `docker compose logs -f rob5`. Runtime home
+and log directories are mounted under `docker-data/` on the host.
+
+Stop robot motion and disconnect from the UI before shutting down. Press Ctrl+C
+in the foreground Compose terminal, then run `docker compose down` (or
+`docker compose -f compose.yaml -f compose.hardware.yaml down` for hardware).
+
+### Troubleshooting
+
+- **Docker permission denied:** verify access to the Docker daemon according to
+  your local Docker installation. Do not use `sudo colcon build` on the host.
+- **Xauthority file not readable / Qt display error:** use a graphical desktop
+  terminal, check `echo "$DISPLAY"` and `echo "$XAUTHORITY"`, and source
+  `docker-env.sh` again. The script requires a readable Xauthority file. Do not
+  disable X server access control globally.
+- **UR connection fails:** verify the actual URSim/robot IP, host reachability,
+  VPN routing, PolyScope readiness and `/ur/status`. Check container logs.
+- **Missing serial device:** use the default simulation configuration unless
+  both physical devices are present and accessible.
+- **Code changes not visible:** rebuild the image with `docker compose up --build`.
+
+The Docker build and end-to-end URSim/hardware integration must be verified on
+the target Linux computer; these instructions describe the intended setup.
+
+## Native ROS2 Workflow (Without Docker)
+
+The following commands require ROS2 and all node dependencies (including `ur_rtde` when UR control is enabled) to be installed locally and the workspace to be built.
+
 ## Full Simulation
 
 ```bash
@@ -2039,6 +2202,7 @@ ros2 run hand_driver hand_driver_node --ros-args -p sim:=true
 ros2 run TH_tactile_control grasp_control_node
 ros2 run TH_tactile_control force_controller_node
 ros2 run hand_ui hand_ui_node
+ros2 launch TH_ur_control ur.launch.py
 ```
 
 For the real tactile path, replace the simulated sensor with:
