@@ -60,14 +60,14 @@ class GraspControlNode(Node):
 
         # Contact Detection
 
-        self.contact_on_threshold = 1.20
+        self.contact_on_threshold = 0.4
         self.contact_off_threshold = 0.20
 
         # Slip Detection
 
         # These thresholds are now relative to the loaded piezo baseline.
-        self.slip_on_threshold = 20.0
-        self.slip_off_threshold = 15.0
+        self.slip_on_threshold = 315.0
+        self.slip_off_threshold = 290.0
 
         # Loaded Piezo Baseline
 
