@@ -16,7 +16,11 @@ ENV PYTHONPATH=/opt/venv/lib/python3.12/site-packages
 WORKDIR /workspace
 COPY src/ src/
 RUN source /opt/ros/jazzy/setup.bash && \
-    /opt/venv/bin/python /usr/bin/colcon build
+    /opt/venv/bin/python /usr/bin/colcon build && \
+    chmod -R a+rX /workspace
+# ROB5: chmod above - the container runs as the normal user, not root. A
+# source file that is only readable by its owner (mode 600) would otherwise
+# be unreadable inside the image, e.g. "Error opening YAML file".
 COPY docker-entrypoint.sh /docker-entrypoint.sh
 RUN chmod +x /docker-entrypoint.sh
 ENTRYPOINT ["/docker-entrypoint.sh"]

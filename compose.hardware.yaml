@@ -1,8 +1,16 @@
 services:
   rob5:
-    devices:
-      - /dev/ttyACM0:/dev/ttyACM0
-      - /dev/ttyUSB0:/dev/ttyUSB0
+    # The host's /dev is mounted instead of listing /dev/ttyACM0 and
+    # /dev/ttyUSB0 as devices: the container then also starts when only one of
+    # them is plugged in, and a device that is replugged (and gets a new
+    # number, e.g. ttyACM1) is still reachable.
+    volumes:
+      - /dev:/dev
+    # Allow access to serial devices only: 166 = ttyACM* (Pico), 188 = ttyUSB* (U2D2).
+    device_cgroup_rules:
+      - "c 166:* rmw"
+      - "c 188:* rmw"
     group_add:
-      - "${SERIAL_GID:?Set SERIAL_GID to the serial device group ID}"
+      # Group that owns the serial devices (dialout). Set by docker-env.sh.
+      - "${SERIAL_GID:-20}"
     command: ["ros2", "launch", "hand_bringup", "hand.launch.py", "sensors:=real", "motors:=real", "ur:=true"]

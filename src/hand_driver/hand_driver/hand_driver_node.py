@@ -104,6 +104,13 @@ class HandDriverNode(Node):
             0.0,
             float(self.declare_parameter("pinch_min_torque_nm", 0.10).value),
         )
+        # ROB5: in Cable Pinch the thumb holds its start pose (preshape) as a
+        # stiff counter-support instead of closing. Only the index moves and
+        # controls the force. false = old behaviour (thumb closes too).
+        self.pinch_thumb_hold = bool(self.declare_parameter("pinch_thumb_hold", True).value)
+        # Current limit the thumb holds with [Nm]. Higher = pushed back less.
+        self.pinch_thumb_hold_torque_nm = max(0.0, float(self.declare_parameter(
+            "pinch_thumb_hold_torque_nm", self.settings.preshape_torque_nm).value))
         self.add_on_set_parameters_callback(self._parameter_callback)
 
         # Status publisher first, so startup problems are visible in the UI.
@@ -174,6 +181,7 @@ class HandDriverNode(Node):
                 self.settings.approach_torque_nm,
                 self.settings.force_torque_nm,
                 self.pinch_min_torque_nm,
+                self.pinch_thumb_hold_torque_nm,  # ROB5
             )
 
             if not self.sim:
@@ -274,6 +282,7 @@ class HandDriverNode(Node):
             s.approach_torque_nm,
             s.force_torque_nm,
             self.pinch_min_torque_nm,
+            self.pinch_thumb_hold_torque_nm,  # ROB5
         )
         for motor in self.motors.values():
             # >>> FROM OLD PROJECT: calibrator.py, Calibrator._move_to_limit
@@ -403,6 +412,13 @@ class HandDriverNode(Node):
                         torques[digit],
                         self.pinch_min_torque_nm,
                     )
+                # ROB5: thumb stays at its start pose during the pinch and
+                # pushes back with pinch_thumb_hold_torque_nm; it does not
+                # follow APPROACH/FORCE. Its state machine still runs, so
+                # /hand/finger_state and "open" work as before.
+                if self.pinch_thumb_hold and self.digits[0].state in (APPROACH, FORCE):
+                    goals["thumb_flexion"] = self.preshape["thumb_flexion"]
+                    torques["thumb_flexion"] = self.pinch_thumb_hold_torque_nm
             for digit in ("thumb_abduction", "index_abduction"):
                 goals[digit] = self.preshape[digit]
                 torques[digit] = self.settings.preshape_torque_nm

@@ -3,6 +3,11 @@ services:
     build: .
     image: rob5:jazzy
     network_mode: host
+    # Share inter-process memory with the host. ROS 2 (Fast DDS) sends data
+    # between processes on the same computer through shared memory, so without
+    # this `ros2 bag record` / `ros2 topic echo` on the host see the topics but
+    # receive no data.
+    ipc: host
     init: true
     user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
     environment:
@@ -15,5 +20,12 @@ services:
       - /tmp/.X11-unix:/tmp/.X11-unix:ro
       - ${ROB5_XAUTH:?Run source docker-env.sh first}:/tmp/rob5.xauth:ro
       - ./docker-data/home:/home/rob5
-      - ./docker-data/logs:/workspace/logs
+      # The host's ~/.ros: the same motor calibration (hand_calibration.json)
+      # and the same saved poses (hand_ui/user_motions, e.g. "Cable Pinch")
+      # are used with and without Docker.
+      - ${ROB5_ROS_HOME:?Run source docker-env.sh first}:/home/rob5/.ros
+      # sensor_log.csv goes to the repository's logs/ folder, as without Docker.
+      - ./logs:/workspace/logs
+      # Rosbags (./rob5.sh bag NAME) are written here.
+      - ${ROB5_BAGS:?Run source docker-env.sh first}:/bags
     command: ["ros2", "launch", "hand_bringup", "hand.launch.py", "sensors:=sim", "motors:=sim", "ur:=true"]

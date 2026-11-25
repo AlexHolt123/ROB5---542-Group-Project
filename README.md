@@ -1982,7 +1982,85 @@ These do not need to be installed on the host for the Docker workflow. Docker
 Engine and the Docker Compose v2 plugin must already be installed. A graphical
 X11 or XWayland session is required for the UI.
 
-### First-time setup and full simulation
+### Quick start: `rob5.sh`
+
+Everything below can be done with one script in the repository root. It sources
+`docker-env.sh` itself and always rebuilds the image before starting, so code
+changes are never forgotten (only changed layers are rebuilt).
+
+**One-time setup** (skip the steps that are already done):
+
+```bash
+sudo apt install docker.io docker-compose-v2   # Docker Engine + "docker compose"
+sudo usermod -aG docker $USER                  # use Docker without sudo (log out and in again)
+cd ~/Desktop/ROB5---542-Group-Project/ROB5---542-Group-Project
+chmod +x rob5.sh
+```
+
+**Start the system** (terminal 1, from the repository root):
+
+```bash
+./rob5.sh sim                  # simulated sensors and motors (UI + UR control)
+./rob5.sh real                 # real Pico sensors and real Dynamixel motors
+./rob5.sh real motors:=sim     # real sensors, simulated motors
+./rob5.sh real sensors:=sim    # simulated sensors, real motors
+./rob5.sh sim ui:=false        # any other launch argument can be appended
+```
+
+Stop with **Ctrl+C** in the same terminal; that is enough, the next
+`./rob5.sh sim|real` starts it again. If Ctrl+C does not stop it, press Ctrl+C
+once more (Docker then forces the stop). `./rob5.sh down` is only needed if a
+container is left running, for example after closing the terminal.
+
+**Record a rosbag** (terminal 2, while the system runs):
+
+```bash
+./rob5.sh bag my_test                                # all topics -> ../bags/my_test
+./rob5.sh bag my_test /tactile/raw /tactile/force    # only these topics
+./rob5.sh bag my_test -a --include-hidden-topics     # also hidden topics (names starting with _)
+```
+
+Stop the recording with Ctrl+C. An existing bag name is refused, so old bags are
+never overwritten. `-a` records all topics and services, but service calls are
+only recorded from nodes that enable service introspection, which none of the
+ROB5 nodes do; in practice all topics are recorded. All sensor and control data
+is on topics.
+
+**Other commands:**
+
+```bash
+./rob5.sh shell                # terminal inside the running container (ros2 is ready to use)
+./rob5.sh down                 # stop and remove all ROB5 containers
+```
+
+Inside `./rob5.sh shell`, for example:
+
+```bash
+ros2 node list
+ros2 topic list
+ros2 topic echo /ur/status
+ros2 topic echo /ur/command_result
+python3 -c "import rtde_receive as r; print(r.RTDEReceiveInterface('192.168.1.201').getActualQ())"
+exit
+```
+
+Because the container uses the host network, `ros2 topic echo ...` also works in
+a normal host terminal when ROS 2 Jazzy is installed on the host.
+
+**Shared with the native (non-Docker) setup:**
+
+| What | Where on the host |
+|---|---|
+| Motor calibration `hand_calibration.json` | `~/.ros/` (the same file with and without Docker) |
+| Saved poses, e.g. the Cable Pinch start pose | `~/.ros/hand_ui/user_motions/` |
+| `sensor_log.csv` | `logs/` in the repository |
+| Rosbags from `./rob5.sh bag` | `../bags/` next to the repository (set `ROB5_BAGS` to change) |
+
+The container uses the host's inter-process memory (`ipc: host`), so
+`ros2 bag record` and `ros2 topic echo` run directly on the host (native ROS 2
+Jazzy) also receive the container's data.
+
+### First-time setup and full simulation (manual Compose commands)
 
 Open a terminal in the repository root (the directory containing `Dockerfile`
 and `compose.yaml`):
@@ -1995,10 +2073,11 @@ docker compose build
 docker compose up
 ```
 
-The environment script sets the host UID/GID and Xauthority path and creates
-local runtime directories. Source it in each new host terminal before running
-Compose commands. The first build downloads dependencies and builds the ROS2
-workspace. Subsequent builds can reuse cached layers.
+The environment script sets the host UID/GID, Xauthority path, the shared
+`~/.ros`, bag folder and serial group, and creates the shared directories as the
+normal user. Source it in each new host terminal before running Compose
+commands. The first build downloads dependencies and builds the ROS2 workspace.
+Subsequent builds can reuse cached layers.
 
 The default Compose service `rob5` starts the combined launch file with simulated
 tactile sensors, simulated hand motors, the UI and UR control. No Raspberry Pi
@@ -2030,6 +2109,8 @@ container; it does not automatically make an unreachable URSim address reachable
 Open another terminal in the repository root:
 
 ```bash
+./rob5.sh shell
+# or manually (docker exec skips the entrypoint, so ROS must be sourced):
 source docker-env.sh
 docker compose exec rob5 bash
 source /opt/ros/jazzy/setup.bash
@@ -2085,23 +2166,25 @@ procedure. Keep the physical robot disconnected until its operation has been
 validated separately.
 
 ```bash
-ls -l /dev/ttyACM0 /dev/ttyUSB0
+./rob5.sh real
+# or manually:
 source docker-env.sh
-export SERIAL_GID=$(getent group dialout | cut -d: -f3)
 docker compose -f compose.yaml -f compose.hardware.yaml up --build
 ```
 
-The override maps `/dev/ttyACM0` (Pico) and `/dev/ttyUSB0` (Dynamixel bus) and
-sets both sensors and motors to `real`. Verify the actual device paths and
-owning group on your computer; adjust the override and `SERIAL_GID` if needed.
-Both devices must exist for this override. Do not touch the piezoelectric
+The override mounts the host's `/dev` and allows only serial devices
+(`ttyACM*` for the Pico, `ttyUSB*` for the Dynamixel bus), so the container
+also starts when only one of them is plugged in, and a replugged device is
+still reachable. It sets both sensors and motors to `real`. `docker-env.sh`
+sets `SERIAL_GID` to the `dialout` group automatically. Do not touch the piezoelectric
 sensors during initial idle-noise calibration. This override is not needed
 for URSim testing.
 
 ### Updating code, logs and shutdown
 
 Source files are copied into the image during build, not mounted live. After
-editing Python code, launch files or dependencies, rebuild and restart:
+editing Python code, launch files or dependencies, rebuild and restart.
+`./rob5.sh sim|real` always rebuilds; manually:
 
 ```bash
 source docker-env.sh
@@ -2109,12 +2192,14 @@ docker compose up --build
 ```
 
 For a hardware session, use the same two Compose files as above when rebuilding
-or shutting down. Inspect logs with `docker compose logs -f rob5`. Runtime home
-and log directories are mounted under `docker-data/` on the host.
+or shutting down. Inspect logs with `docker compose logs -f rob5`. The runtime
+home is mounted under `docker-data/home/`; `~/.ros`, `logs/` and the bag folder
+are shared with the host (see the table in *Quick start*).
 
 Stop robot motion and disconnect from the UI before shutting down. Press Ctrl+C
-in the foreground Compose terminal, then run `docker compose down` (or
-`docker compose -f compose.yaml -f compose.hardware.yaml down` for hardware).
+in the foreground terminal. Ctrl+C alone is enough between runs; use
+`./rob5.sh down` (or `docker compose -f compose.yaml -f compose.hardware.yaml down`)
+only to clean up a container that is still running.
 
 ### Troubleshooting
 
@@ -2124,10 +2209,46 @@ in the foreground Compose terminal, then run `docker compose down` (or
   terminal, check `echo "$DISPLAY"` and `echo "$XAUTHORITY"`, and source
   `docker-env.sh` again. The script requires a readable Xauthority file. Do not
   disable X server access control globally.
-- **UR connection fails:** verify the actual URSim/robot IP, host reachability,
-  VPN routing, PolyScope readiness and `/ur/status`. Check container logs.
-- **Missing serial device:** use the default simulation configuration unless
-  both physical devices are present and accessible.
+- **UR connection fails / the UI stays at "Connection requested":** the most
+  common cause is that the robot is not powered on (`Robotmode: POWER_OFF`).
+  While `RTDEControl` waits, the UR control node is blocked, so restart the
+  system (Ctrl+C, then `./rob5.sh real`) after fixing the robot. Check from the
+  host (replace the IP with your robot's):
+
+  ```bash
+  ping -c 3 192.168.1.201
+  nc -zv 192.168.1.201 30004    # RTDE
+  nc -zv 192.168.1.201 30003    # script upload
+  nc -zv 192.168.1.201 29999    # dashboard server
+  for cmd in "robotmode" "safetystatus" "programState" "PolyscopeVersion"; do
+    printf "$cmd\n" | nc -w 2 192.168.1.201 29999 | tail -n 1
+  done
+  ```
+
+  Expected: `Robotmode: RUNNING`, `Safetystatus: NORMAL`, `STOPPED` (no other
+  program, such as External Control, running). To power on the robot and release
+  the brakes from the host (or press ON, then START on the PolyScope
+  initialisation screen):
+
+  ```bash
+  printf "power on\n"      | nc -w 2 192.168.1.201 29999 | tail -n 1
+  sleep 5
+  printf "brake release\n" | nc -w 2 192.168.1.201 29999 | tail -n 1
+  sleep 5
+  printf "robotmode\n"     | nc -w 2 192.168.1.201 29999 | tail -n 1   # should be RUNNING
+  ```
+
+  If a port is refused, enable the service in PolyScope. On e-Series robots
+  (PolyScope 5) the robot must also be in **Remote Control** mode; the lab's UR5
+  is a CB3 (software 3.15), which has no such mode. To test `ur_rtde` directly:
+
+  ```bash
+  ./rob5.sh shell
+  python3 -c "import rtde_receive as r; print(r.RTDEReceiveInterface('192.168.1.201').getActualQ())"
+  python3 -c "import rtde_control as c; c.RTDEControlInterface('192.168.1.201'); print('control OK')"
+  ```
+- **Missing serial device:** `./rob5.sh real` prints a note for each device that
+  is not plugged in; the node that needs it then reports the error.
 - **Code changes not visible:** rebuild the image with `docker compose up --build`.
 
 The Docker build and end-to-end URSim/hardware integration must be verified on
