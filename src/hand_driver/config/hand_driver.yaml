@@ -39,6 +39,6 @@ hand_driver_node:
     command_timeout: 0.25       # s
     release_tolerance: 0.03
     release_timeout: 2.0        # s
-    preshape_torque_nm: 1.5    # FROM OLD PROJECT (default in the old UI / _ensure_position_mode)
+    preshape_torque_nm: 3.0    # FROM OLD PROJECT (default in the old UI / _ensure_position_mode)
     approach_torque_nm: 0.8
-    force_torque_nm: 1.5       # also used as the hard Current_Limit ceiling
+    force_torque_nm: 3.0       # also used as the hard Current_Limit ceiling

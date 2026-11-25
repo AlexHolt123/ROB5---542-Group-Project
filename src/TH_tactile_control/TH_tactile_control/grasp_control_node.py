@@ -60,7 +60,7 @@ class GraspControlNode(Node):
 
         # Contact Detection
 
-        self.contact_on_threshold = 0.50
+        self.contact_on_threshold = 1.20
         self.contact_off_threshold = 0.20
 
         # Slip Detection
@@ -72,7 +72,7 @@ class GraspControlNode(Node):
         # Loaded Piezo Baseline
 
         # Ignore the initial compression transient after contact.
-        self.baseline_settle_time = 1.00
+        self.baseline_settle_time = 0.25
 
         # Time used to calculate the loaded baseline.
         self.baseline_calibration_time = 0.40
