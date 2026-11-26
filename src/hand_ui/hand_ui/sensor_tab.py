@@ -26,7 +26,11 @@ class SensorTab(QWidget):
 
         self.force_plot = plots.addPlot(row=0, col=0, title="Force (solid) and target force (dashed)")
         self.force_plot.setLabel("left", "N")
-        self.slip_plot = plots.addPlot(row=1, col=0, title="Slip magnitude")
+        # ROB5: dashed line = loaded slip baseline set by grasp_control_node at
+        # the start of a grasp. Slip is reported when the solid line rises
+        # slip_on_threshold above the dashed line.
+        self.slip_plot = plots.addPlot(
+            row=1, col=0, title="Slip magnitude (solid) and grasp slip baseline (dashed)")
         self.command_plot = plots.addPlot(row=2, col=0, title="Actuator command (+1 = close)")
         self.command_plot.setYRange(-1.05, 1.05)
         self.command_plot.setLabel("bottom", "time", "s")
@@ -34,13 +38,17 @@ class SensorTab(QWidget):
             plot.setXLink(self.force_plot)
         self.force_plot.addLegend(offset=(5, 5))
 
-        self.curves = {"force": [], "target": [], "slip": [], "command": []}
+        self.curves = {"force": [], "target": [], "slip": [], "slip_baseline": [], "command": []}
         for i, name in enumerate(FINGER_NAMES):
             solid = pg.mkPen(COLORS[i], width=2)
             dashed = pg.mkPen(COLORS[i], width=1, style=pg.QtCore.Qt.DashLine)
             self.curves["force"].append(self.force_plot.plot(pen=solid, name=name))
             self.curves["target"].append(self.force_plot.plot(pen=dashed))
             self.curves["slip"].append(self.slip_plot.plot(pen=solid))
+            # ROB5: slightly thicker than the target dash so it stays visible
+            # on top of a noisy slip line.
+            self.curves["slip_baseline"].append(self.slip_plot.plot(
+                pen=pg.mkPen(COLORS[i], width=2, style=pg.QtCore.Qt.DashLine)))
             self.curves["command"].append(self.command_plot.plot(pen=solid))
 
     def refresh(self, snap):

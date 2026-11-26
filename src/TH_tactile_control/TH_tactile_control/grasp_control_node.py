@@ -7,6 +7,7 @@ from rclpy.qos import qos_profile_sensor_data
 from std_msgs.msg import Float32MultiArray
 from std_msgs.msg import Int32
 from std_msgs.msg import Int32MultiArray
+from std_msgs.msg import String  # ROB5 hand_ui CHANGE
 
 
 class GraspControlNode(Node):
@@ -61,13 +62,20 @@ class GraspControlNode(Node):
         # Contact Detection
 
         self.contact_on_threshold = 0.4
-        self.contact_off_threshold = 0.20
+
+        # ROB5 hand_ui CHANGE: contact is only lost when the force has stayed
+        # at or below contact_off_threshold for contact_off_hold_time.
+        # Before: lost at once below 0.20 N. During a slip the FSR force drops,
+        # so contact was lost (slip detection off, baseline reset) exactly
+        # when the cable slid. Tested offline on bags r.2.1+3.2 and run_2.
+        self.contact_off_threshold = 0.05
+        self.contact_off_hold_time = 0.5
 
         # Slip Detection
 
         # These thresholds are now relative to the loaded piezo baseline.
-        self.slip_on_threshold = 315.0
-        self.slip_off_threshold = 290.0
+        self.slip_on_threshold = 108.0
+        self.slip_off_threshold = 88.0
 
         # Loaded Piezo Baseline
 
@@ -107,6 +115,17 @@ class GraspControlNode(Node):
             False,
             False,
         ]
+
+        # ROB5 hand_ui CHANGE: time the force first went below
+        # contact_off_threshold (None = not below).
+        self.contact_below_since = [None] * 5
+
+        # ROB5 hand_ui CHANGE: False after "open"/"estop" on
+        # /hand/grasp_command, True again after "close". While False no
+        # contact (and so no slip) is detected, so the opening hand is not
+        # reported as slip. True at start, so nothing changes until the UI
+        # sends a command.
+        self.grasp_armed = True
 
         self.contact_reference_force = [
             0.0,
@@ -263,6 +282,14 @@ class GraspControlNode(Node):
             10,
         )
 
+        # ROB5 hand_ui CHANGE: Open / Close / E-stop from the UI
+        self.command_subscription = self.create_subscription(
+            String,
+            "/hand/grasp_command",
+            self.command_callback,
+            10,
+        )
+
         # ROS2 Publishers
 
         self.target_force_publisher = self.create_publisher(
@@ -365,6 +392,28 @@ class GraspControlNode(Node):
             f"{self.grasp_modes[new_mode]['name']}"
         )
 
+    # ROB5 hand_ui CHANGE: Grasp Command Callback
+
+    def command_callback(self, msg):
+
+        command = msg.data.strip().lower()
+
+        if command in ("open", "estop"):
+
+            if self.grasp_armed:
+                self.get_logger().info(
+                    f"Grasp command '{command}': "
+                    "contact and slip detection off until 'close'"
+                )
+
+            self.grasp_armed = False
+
+            self.reset_grasp_state()
+
+        elif command == "close":
+
+            self.grasp_armed = True
+
     # Time
 
     def get_time(self):
@@ -406,6 +455,8 @@ class GraspControlNode(Node):
     def reset_force_state(self, finger):
 
         self.contact_detected[finger] = False
+
+        self.contact_below_since[finger] = None  # ROB5 hand_ui CHANGE
 
         self.contact_reference_force[finger] = 0.0
 
@@ -734,12 +785,32 @@ class GraspControlNode(Node):
                 self.reset_force_state(finger)
                 continue
 
-            if self.contact_detected[finger]:
+            if not self.grasp_armed:
 
-                contact = (
-                    measured_force
-                    > self.contact_off_threshold
-                )
+                # ROB5 hand_ui CHANGE: hand opened / E-stop
+                contact = False
+
+            elif self.contact_detected[finger]:
+
+                # ROB5 hand_ui CHANGE: keep contact until the force has
+                # been at or below contact_off_threshold for
+                # contact_off_hold_time.
+                if measured_force > self.contact_off_threshold:
+
+                    self.contact_below_since[finger] = None
+
+                    contact = True
+
+                else:
+
+                    if self.contact_below_since[finger] is None:
+                        self.contact_below_since[finger] = current_time
+
+                    contact = (
+                        current_time
+                        - self.contact_below_since[finger]
+                        < self.contact_off_hold_time
+                    )
 
             else:
 

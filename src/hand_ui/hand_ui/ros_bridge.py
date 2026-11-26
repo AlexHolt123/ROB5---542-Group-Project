@@ -12,7 +12,8 @@ through RosBridge.snapshot(), and sends commands with the publish_* methods.
 Topics used (see hand_driver/README.md and TH_tactile_control):
     subscribes  /tactile/force, /tactile/slip_magnitude, /tactile/target_force,
                 /tactile/slip_detected, /tactile/actuator_command,
-                /tactile/force_error, /hand/joint_states, /hand/finger_state,
+                /tactile/force_error, /tactile/slip_baseline,
+                /hand/joint_states, /hand/finger_state,
                 /hand/driver_status
     publishes   /hand/grasp_command, /hand/preshape, /tactile/grasp_mode,
                 /sim/slip_event
@@ -44,10 +45,13 @@ FINGER_TOPICS = {
     "/tactile/actuator_command": ("command", Float32MultiArray, 10),
     "/tactile/force_error": ("error", Float32MultiArray, 10),
     "/hand/finger_state": ("state", Int32MultiArray, 10),
+    # ROB5: loaded slip baseline from grasp_control_node (0 outside a grasp),
+    # drawn as a dashed line in the slip plot.
+    "/tactile/slip_baseline": ("slip_baseline", Float32MultiArray, 10),
 }
 
 # Keys that also keep a time history for the plots.
-PLOTTED = ("force", "target", "slip", "command")
+PLOTTED = ("force", "target", "slip", "slip_baseline", "command")  # ROB5: + slip_baseline
 
 
 class RosBridge(Node):
