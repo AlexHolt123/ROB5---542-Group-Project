@@ -1,7 +1,7 @@
 # RoboticHand
  This open-source robotic hand was designed and developed as part of a masters thesis in manufacturing technology and was further developed by this project group by changing the design to implement tactile sensors and incorporate them into the control algorithm. This was done as a fifth semester project in robotics at Aalborg University.
 
-<img src="images/Open fist.jpg" width="425" height="859" />
+<img src="images/full hand.jpg" width="425" height="859" />
 
 
  # Project Abstract
@@ -11,10 +11,10 @@ This project continues the work of Jensen, Jakobsen, and Lauridsen (https://gith
 
 
 <p align="center">
-  <img src="images/hand pulling thin cable on load cell.jpg" width="24%" height="250">
-  <img src="images/Correctly%20pinched%20cable.jpg" width="24%" height="250">
-  <img src="images/hand%20inserting%20USB%20into%20port.jpg" width="24%" height="250">
-  <img src="images/strain%20gauge%20pinch.jpg" width="24%" height="250">
+  <img src="images/hand pulling thin cable on load cell.jpg" height="250">
+  <img src="images/Correctly%20pinched%20cable.jpg" height="250">
+  <img src="images/hand%20inserting%20USB%20into%20port.jpg" height="250">
+  <img src="images/strain%20gauge%20pinch.jpg" height="250">
 </p>
 
 
