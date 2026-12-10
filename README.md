@@ -66,9 +66,114 @@ The code in this repository depends on the following packages:
 ![Dynamixel SDK Version](https://img.shields.io/badge/Dynamixel_SDK-v.4.0.3%20-blue.svg)\
 ![PyQT5 Version](https://img.shields.io/badge/PyQT5-v.5.15.11%20-blue.svg)\
 
+# Bill of Materials (BOM)
+The following table lists the components and materials used for the robotic hand.
 
+## 3D Print
+| **Item** | **Part Number** | **Quantity** | **Unit Price** | **Link** |
+|----|-----------|----|----|-----------------------|
+| Finger Mount | Custom Design | 4 | n/a | n/a |
+| First Link | Custom Design | 4 | n/a | n/a |
+| Second Link | Custom Design | 5 | n/a | n/a |
+| Fingertip | Custom Design | 3 | n/a | n/a |
+| Index Fingertip | Custom Design | 1 | n/a | n/a |
+| Thumb Fingertip | Custom Design | 1 | n/a | n/a |
+| Thumb Mount | Custom Design | 1 | n/a | n/a |
+| Large Joint Wheel | Custom Design | 5 | n/a | n/a |
+| Small Joint Wheel | Custom Design | 4 | n/a | n/a |
+| Palm | Custom Design | 1 | n/a | n/a |
+| Palm Plate | Custom Design | 1 | n/a | n/a |
+| Palm Body | Custom Design | 1 | n/a | n/a |
+| Palm Attachment Point | Custom Design | 1 | n/a | n/a |
+| Motor Tower Lid | Custom Design | 1 | n/a | n/a |
+| Motor Tower | Custom Design | 1 | n/a | n/a |
+| Motor Attachment Arm | Custom Design | 2 | n/a | n/a |
+| Motor Tower Bottom | Custom Design | 1 | n/a | n/a |
+| UR5 Attatchment Point | Custom Design | 1 | n/a | n/a |
+| PCB Box | Custom Design | 1 | n/a | n/a |
+| PCB Lid | Custom Design | 1 | n/a | n/a |
+| Motor Pulley Wheel | Custom Design | 7 | n/a | n/a |
 
-## Contributors
+## Screws
+| **Item** | **Part Number** | **Quantity** | **Unit Price** | **Link** |
+|----|-----------|----|----|-----------------------|
+| M3x30 CSK | n/a | n/a | n/a | n/a |
+| M2x8 | n/a | n/a | n/a | n/a |
+| M4x16 CSK | n/a | n/a | n/a | n/a |
+| M3x25 CSK | n/a | n/a | n/a | n/a |
+| M3x16 CSK | n/a | n/a | n/a | n/a |
+| M2.5x10 CSK | n/a | n/a | n/a | n/a |
+| M2x5 | n/a | n/a | n/a | n/a |
+| M3x16 Set | n/a | n/a | n/a | n/a |
+| M2x10 CSK | n/a | n/a | n/a | n/a |
+
+## Springs
+| **Item** | **Part Number** | **Quantity** | **Unit Price** | **Link** |
+|----|-----------|----|----|-----------------------|
+| Extension Spring | 751-764 | 5 | 8.42 DKK | [RS Components](https://dk.rs-online.com/web/p/traekfjedre/0751764) |
+| Extension Spring | 751-714 | 10 | 10.16 DKK | [RS Components](https://dk.rs-online.com/web/p/traekfjedre/0751714) |
+| Extension Spring | 751-679 | 2 | 10.16 DKK | [RS Components](https://dk.rs-online.com/web/p/traekfjedre/0751679) |
+
+## Threaded Heat Inserts
+| **Item** | **Part Number** | **Quantity** | **Unit Price** | **Link** |
+|----|-----------|----|----|-----------------------|
+| Heat Inserts M2, M3, M4 | 590662 | 1 | 419.95 DKK | [3D Eksperten](https://3deksperten.dk/products/spider-threaded-heat-inserts-kit-500-pcs) |
+
+## Sensors
+| **Item** | **Part Number** | **Quantity** | **Unit Price** | **Link** |
+|----|-----------|----|----|-----------------------|
+| FSR 402 | 188-7119 | 4 | 125.58 DKK | [RS Components](https://dk.rs-online.com/web/p/sensor-udvikling/1887119?gb=a) |
+| LDT0-028K | 2771930 | 5 | 45.221 DKK | [Farnell](https://dk.farnell.com/te-connectivity/ldt0-028k/piezoelectric-sensor-voltage/dp/2771930) |
+
+## Motors and Power Supply
+| **Item** | **Part Number** | **Quantity** | **Unit Price** | **Link** |
+|----|-----------|----|----|-----------------------|
+| Dynamixel MX-64 Motors | n/a | 7 | n/a | n/a |
+| 4 Pin PCB Dynamixel | n/a | 1 | n/a | n/a |
+| Dynamixel 4-pin RS-485 Cable | n/a | 7 | n/a | n/a |
+| 12V 10A Power Supply | n/a | 1 | n/a | n/a |
+
+## PCB
+Main PCB:
+| **Item** | **Part Number** | **Quantity** | **Unit Price** | **Link** |
+|----|-----------|----|----|-----------------------|
+| Raspberry Pi Pico | n/a | 1 | n/a | n/a |
+| MCP3208 ADC | n/a | 2 | n/a | n/a |
+| TLC271CP VBIAS | n/a | 1 | n/a | n/a |
+| BAT54S Clamp Diodes | n/a | 6 | n/a | n/a |
+| 2 Pole Screw Terminal 2.64 mm | n/a | 2 | n/a | n/a |
+| 10 kΩ Resistor | n/a | 14 | n/a | n/a |
+| 1 kΩ Resistor | n/a | 6 | n/a | n/a |
+| 100 nF Capacitor | n/a | 9 | n/a | n/a |
+| 4.7 nF Capacitor | n/a | 6 | n/a | n/a |
+| 1 MΩ Resistor | n/a | 6 | n/a | n/a |
+| 100 kΩ Resistor | n/a | 2 | n/a | n/a |
+| 47Ω Resistor | n/a | 1 | n/a | n/a |
+| 1 µF Capacitor | n/a | 1 | n/a | n/a |
+| 10 µF Capacitor | n/a | 2 | n/a | n/a |
+
+Finger Amplifier PCB:
+| **Item** | **Part Number** | **Quantity** | **Unit Price** | **Link** |
+|----|-----------|----|----|-----------------------|
+| MCP6001T-I/OT Op-Amp | C116490 | 1 | n/a | n/a |
+| 100 kΩ Resistor | C25741 | 2 | n/a | n/a |
+| 10 MΩ Resistor | C26086 | 1 | n/a | n/a |
+| 30 kΩ Resistor | C25776 | 1 | n/a | n/a |
+| 10 kΩ Resistor | C25744 | 1 | n/a | n/a |
+| 100 Ω Resistor | C25076 | 1 | n/a | n/a |
+| 100 nF Capacitor | C1525 | 1 | n/a | n/a |
+| 1 µF Capacitor | C52923 | 1 | n/a | n/a |
+| 2-pin Header 2.00 mm | n/a | 1 | n/a | n/a |
+| 4-pin Header 2.00 mm | n/a | 1 | n/a | n/a |
+
+## Miscellaneous
+| **Item** | **Part Number** | **Quantity** | **Unit Price** | **Link** |
+|----|-----------|----|----|-----------------------|
+| PTFE Tube 1.75 mm | 500498 | 2 | 90 DKK | [3D Eksperten](https://3deksperten.dk/products/ptfe-bowden-tube-1-75mm-60-cm?variant=43305804234972&utm_source=google&utm_medium=cpc&utm_campaign=3deksperten&bckpgc=CjwKCAjw88HWBhA3EiwAo2Zd6JAE-WS2pJtt_JYJVeuylqM4xTmPV0N-040wAWIbx7aV0hIEVTpmiBoCCS0QAvD_BwE&gad_source=1&gad_campaignid=19555005538&gbraid=0AAAAADs3mplZ_fI0kjX_xkv-rpaHpP3FM&gclid=CjwKCAjw88HWBhA3EiwAo2Zd6JAE-WS2pJtt_JYJVeuylqM4xTmPV0N-040wAWIbx7aV0hIEVTpmiBoCCS0QAvD_BwE) |
+| MR52ZZ Ball Bearings 2x5x2.5 mm | B0F3XM6BMV | 2 | 102 | [Amazon](https://www.amazon.de/-/da/dobbeltstyrede-rillelejer-modelbygning-fr%C3%A6semaskiner-forskellige/dp/B0F3XM6BMV?th=1) |
+| Braded Fishing Line Ø 0.35 mm | n/a | 1 | n/a | n/a |
+
+# Contributors
 This Repository, The Robotic Hand and Software Algorithm was designed and developed by Elias Hagedorn Hansen, William Bygballe Holm, Alexander Prosberg Holt and Olaf Grønastød in their Fifth Semester at Aalborg University.
 
 <section id="sec_contributors">
