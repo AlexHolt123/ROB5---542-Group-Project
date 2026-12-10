@@ -1,13 +1,22 @@
 # RoboticHand
  This open-source robotic hand was designed and developed as part of a masters thesis in manufacturing technology and was further developed by this project group by changing the design to implement tactile sensors and incorporate them into the control algorithm. This was done as a fifth semester project in robotics at Aalborg University.
 
- # Abstract
+<img src="images/Open fist.jpg" width="425" height="859" />
+
+
+ # Project Abstract
 This project continues the work of Jensen, Jakobsen, and Lauridsen (https://github.com/andersbloch09/RoboticHand) with the goal of integrating tactile sensors and a new improved control system. This is done to tackle a prominent issue in many industries, such as car manufacturing, which is robotized cable manipulation and cable insertion. The project designs and manufactures a new robotic hand based on the hand of but optimizes it for cable manipulation and integration of tactile sensors. Furthermore, two different sensor types are mounted on the hand, PVDF film for slip detection through vibrations and FSR sensors for force sensing in the fingertips. The system architecture was changed to ROS2 to handle all the sensor data as well as communication with the actuators. The control system is a closed-loop proportional controller which acts on sensor feedback from the slip and force sensors. Control of the hand proved to work well but there were other issues during testing. The main issue was a lack of force in the hand due to the hand’s architecture. The force sensing also proved difficult due of the lack of force, as well as the FSR sensors need for a rigid backing. The final test revealed that the hand was reliably able to pinch the cable, and in 3/5 cases it was able to transport the cable to the insertion point but was never able to insert it into a USB port. The main areas for future improvements are mounting of sensors and wiring them as well as building a stronger body for the hand to endure more force.
 
-<img src="images/RoboticHand.PNG" width="425" height="859" />
-
 ## Grasping Images
-<img src="images/Grasps.PNG" width="896" height="370" align=center/>
+
+
+<p align="center">
+  <img src="images/hand pulling thin cable on load cell.jpg" width="24%" height="250">
+  <img src="images/Correctly%20pinched%20cable.jpg" width="24%" height="250">
+  <img src="images/hand%20inserting%20USB%20into%20port.jpg" width="24%" height="250">
+  <img src="images/strain%20gauge%20pinch.jpg" width="24%" height="250">
+</p>
+
 
 ## Setup
     In order to set up the hand for use, you first must identify the Dynamixel Motor IDs that correspond to each degree of actuation. These must be entered into motor_config.py, into the "DEFAULT_CONFIG" field.
