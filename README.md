@@ -1,7 +1,7 @@
 # RoboticHand
  This open-source robotic hand was designed and developed as part of a masters thesis in manufacturing technology and was further developed by this project group by changing the design to implement tactile sensors and incorporate them into the control algorithm. This was done as a fifth semester project in robotics at Aalborg University.
 
-<img src="images/full hand.jpg" width="425" height="859" />
+<img src="images/full hand.jpeg" width="425" height="859" />
 
 
  # Project Abstract
