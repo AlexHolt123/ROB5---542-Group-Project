@@ -67,7 +67,7 @@ The code in this repository depends on the following packages:
 ![PyQT5 Version](https://img.shields.io/badge/PyQT5-v.5.15.11%20-blue.svg)\
 
 # Bill of Materials (BOM)
-The following table lists the components and materials used for the robotic hand.
+The following tables list the components and materials used for the robotic hand.
 
 ## 3D Print
 | **Item** | **Part Number** | **Quantity** | **Unit Price** | **Link** |
@@ -106,6 +106,7 @@ The following table lists the components and materials used for the robotic hand
 | M2x5 | n/a | n/a | n/a | n/a |
 | M3x16 Set | n/a | n/a | n/a | n/a |
 | M2x10 CSK | n/a | n/a | n/a | n/a |
+| M3x10 CSK | n/a | n/a | n/a | n/a |
 
 ## Springs
 | **Item** | **Part Number** | **Quantity** | **Unit Price** | **Link** |
