@@ -43,14 +43,15 @@ The code in this repository depends on the following packages:
 
 
 ## Contributors
-This repository and the robotic hand was designed and developed by Anders Bloch Lauridsen, Emil Faldt Jakobsen and Peter Plass Jensen in their Masters Thesis at Aalborg University.
+This Repository, The Robotic Hand and Software Algorithm was designed and developed by Elias Hagedorn Hansen, William Bygballe Holm, Alexander Prosberg Holt and Olaf Grønastød in their Fifth Semester at Aalborg University.
 
 <section id="sec_contributors">
 <table>
   <tr> 
-    <td align="center"><a target="_blank" rel="noreferrer noopener" href="https://github.com/EmilFaldt"><img src="https://avatars.githubusercontent.com/u/114581690?v=4" width="100px;" alt=""/><br/><sub><b>Emil Faldt</b></sub></a></br><a href="https://github.com/EmilFaldt" title=""></a></td>
-    <td align="center"><a target="_blank" rel="noreferrer noopener" href="https://github.com/andersbloch09"><img src="https://avatars.githubusercontent.com/u/93762569?v=4" width="100px;" alt=""/><br/><sub><b>Anders Bloch Lauridsen</b></sub></a></br><a href="https://github.com/andersbloch09" title=""></a></td>
-    <td align="center"><a target="_blank" rel="noreferrer noopener" href="https://github.com/Djauvel"><img src="https://avatars.githubusercontent.com/u/93127878?s=400&v=4" width="100px;" alt=""/><br/><sub><b>Peter Plass Jensen</b></sub></a></br><a href="https://github.com/Djauvel" title=""></a></td>
+    <td align="center"><a target="_blank" rel="noreferrer noopener" href="https://github.com/Elias101002"><img src="https://avatars.githubusercontent.com/u/114581690?v=4" width="100px;" alt=""/><br/><sub><b>Elias Hagedorn Hansen</b></sub></a></br><a href="https://github.com/Elias101002" title=""></a></td>
+    <td align="center"><a target="_blank" rel="noreferrer noopener" href="https://github.com/William-Bygholm"><img src="https://avatars.githubusercontent.com/u/93762569?v=4" width="100px;" alt=""/><br/><sub><b>Willaim Bygballe Holm</b></sub></a></br><a href="https://github.com/William-Bygholm" title=""></a></td>
+    <td align="center"><a target="_blank" rel="noreferrer noopener" href="https://github.com/AlexHolt123"><img src="https://avatars.githubusercontent.com/u/93127878?s=400&v=4" width="100px;" alt=""/><br/><sub><b>Alexander Prosberg Holt</b></sub></a></br><a href="https://github.com/AlexHolt123" title=""></a></td>
+    <td align="center"><a target="_blank" rel="noreferrer noopener" href="https://github.com/olafgronastod"><img src="https://avatars.githubusercontent.com/u/93127878?s=400&v=4" width="100px;" alt=""/><br/><sub><b>Olaf Grønastød</b></sub></a></br><a href="https://github.com/olafgronastod" title=""></a></td>
   </tr>
 </table>
 
