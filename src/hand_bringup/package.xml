@@ -1,0 +1,24 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<!-- ORIGIN: NEW (standard ament_python template). -->
+<package format="3">
+  <name>hand_bringup</name>
+  <version>0.1.0</version>
+  <description>Launch file that starts the whole ROB5 tactile hand system.</description>
+  <maintainer email="ehagedornhansen@gmail.com">Elias</maintainer>
+  <license>Apache-2.0</license>
+
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+  <exec_depend>ament_index_python</exec_depend>
+  <exec_depend>TH_raspberry_pi</exec_depend>
+  <exec_depend>TH_sensor_input</exec_depend>
+  <exec_depend>TH_tactile_control</exec_depend>
+  <exec_depend>hand_driver</exec_depend>
+  <exec_depend>hand_ui</exec_depend>
+  <exec_depend>TH_ur_control</exec_depend>
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>

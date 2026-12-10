@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<!-- ORIGIN: NEW - written for ROB5 (standard ament_python template). -->
+<package format="3">
+  <name>hand_driver</name>
+  <version>0.1.0</version>
+  <description>
+    Actuator interface for the ROB5 tactile hand. Drives the 7 Dynamixel MX-64
+    motors from the tactile force controller, using motor code reused from
+    andersbloch09/RoboticHand. Also contains a tactile sensor simulator.
+  </description>
+  <maintainer email="ehagedornhansen@gmail.com">Elias</maintainer>
+  <license>Apache-2.0</license>
+
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>rcl_interfaces</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <!-- Only needed with sim:=false (real motors): sudo apt install ros-jazzy-dynamixel-sdk -->
+  <exec_depend>dynamixel_sdk</exec_depend>
+
+  <test_depend>python3-pytest</test_depend>
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>
