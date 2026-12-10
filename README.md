@@ -11,10 +11,10 @@ This project continues the work of Jensen, Jakobsen, and Lauridsen (https://gith
 
 
 <p align="center">
-  <img src="images/hand pulling thin cable on load cell.jpg" width="24%">
-  <img src="images/Correctly%20pinched%20cable.jpg" width="24%">
-  <img src="images/hand%20inserting%20USB%20into%20port.jpg" width="24%">
-  <img src="images/strain%20gauge%20pinch.jpg" width="24%">
+  <img src="images/hand pulling thin cable on load cell.jpg" width="24%" height="250">
+  <img src="images/Correctly%20pinched%20cable.jpg" width="24%" height="250">
+  <img src="images/hand%20inserting%20USB%20into%20port.jpg" width="24%" height="250">
+  <img src="images/strain%20gauge%20pinch.jpg" width="24%" height="250">
 </p>
 
 
