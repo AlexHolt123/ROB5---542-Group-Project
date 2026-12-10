@@ -1,4 +1,4 @@
-# Tactile Sensing And Adaptive Grasp Control System
+<!-- # Tactile Sensing And Adaptive Grasp Control System
 
 This project implements a ROS2-based tactile sensing and adaptive grasp-control system for a robotic hand intended for cable manipulation and other deformable linear object (DLO) tasks.
 
@@ -2800,4 +2800,4 @@ Robotic Hand
 
 Once the hand is mechanically assembled and the exact DYNAMIXEL
 configuration, joint mapping and safety limits are known, the complete
-physical closed-loop force controller can be tuned and validated.
+physical closed-loop force controller can be tuned and validated. -->
