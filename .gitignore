@@ -8,3 +8,14 @@ coverage/
 .env.*
 !.env.example
 .DS_Store
+
+# ROS2 / colcon
+build/
+install/
+log/
+
+# Lokale data
+logs/
+docker-data/
+*.mcap
+*.db3
