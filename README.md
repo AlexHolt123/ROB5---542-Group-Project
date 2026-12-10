@@ -19,27 +19,45 @@ This project continues the work of Jensen, Jakobsen, and Lauridsen (https://gith
 
 
 ## Setup
-    In order to set up the hand for use, you first must identify the Dynamixel Motor IDs that correspond to each degree of actuation. These must be entered into motor_config.py, into the "DEFAULT_CONFIG" field.
 
-    Then ensure that the motors have been connected to the PCB connector for motor power input and that the USB is connected to your machine.
+The system runs on Ubuntu with ROS2 Jazzy inside Docker, so ROS2 does not need to be installed on the computer. Docker Engine and Docker Compose must be installed:
 
-    Then turn on power from a standard lab power supply set at 12V and 10A, and make sure that the motors show a light indicating that they are turning on.
+```bash
+sudo apt install docker.io docker-compose-v2
+sudo usermod -aG docker $USER     # log out and in again afterwards
+sudo usermod -aG dialout $USER    # access to the Pico and the U2D2
+cd ROB5---542-Group-Project
+chmod +x rob5.sh
+```
 
-    All digits should be set to their most "open" configuration before initializing main.py. If a calibration.json file already exists in the repository, then the calibration routine will not be executed. To recalibrate, remove the calibration.json file and run:
+**1. Motor IDs.** Identify the Dynamixel ID of each motor (e.g. with Dynamixel Wizard) and enter them under `motor_ids` in `src/hand_driver/config/hand_driver.yaml`. The baud rate of the motors must match `baud` in the same file (1 000 000 by default).
 
-   ```bash
-   python main.py
-   ```
-    
-    When the calibration is finished, the motion editor UI window will open.
+**2. Pico firmware.** Flash MicroPython on the Raspberry Pi Pico and copy `src/TH_raspberry_pi/TH_raspberry_pi/raspberry_pi_firmware/main.py` to it, see [Pico MicroPython Commands](#35-pico-micropython-commands). This only has to be done once.
+
+**3. Connections.** Connect the motors to the PCB connector for motor power, connect the U2D2 (Dynamixel, `/dev/ttyUSB0`) and the Pico (sensors, `/dev/ttyACM0`) to the computer with USB.
+
+**4. Power.** Turn on a lab power supply set to **12 V and 10 A**, and check that the LEDs on the motors light up. A lower current limit reduces the force the hand can apply.
+
+**5. Calibration.** Place all digits in their most open position before starting the system. On the first start, each digit closes until it stalls and returns to the open position, and the result is saved in `~/.ros/hand_calibration.json`. If the file already exists, the calibration is skipped. To recalibrate, delete the file and start the system again:
+
+```bash
+rm ~/.ros/hand_calibration.json
+./rob5.sh real
+```
+
+When the calibration is finished, the hand UI opens.
 
 ## How to use
-    If the setup steps above have already been performed, simply run the following command to open the motion editor UI:
 
-   ```bash
-   python main.py
-   ```
+When the setup above has been done, start the system from the repository root:
 
+```bash
+./rob5.sh real                 # real sensors and real motors
+./rob5.sh sim                  # everything simulated, no hardware needed
+./rob5.sh real motors:=sim     # real sensors, simulated motors
+```
+
+Stop the system with **Ctrl+C**. Other useful commands:
 
 ## Dependencies
 The code in this repository depends on the following packages:
