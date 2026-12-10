@@ -44,10 +44,9 @@ This project continues the work of Jensen, Jakobsen, and Lauridsen (https://gith
 ## Dependencies
 The code in this repository depends on the following packages:
 
-![Python Version](https://img.shields.io/badge/Python-v.3.10.12%20-blue.svg)\
+![Python Version](https://img.shields.io/badge/Python-v.3.12.3%20-blue.svg)\
 ![Dynamixel SDK Version](https://img.shields.io/badge/Dynamixel_SDK-v.4.0.3%20-blue.svg)\
 ![PyQT5 Version](https://img.shields.io/badge/PyQT5-v.5.15.11%20-blue.svg)\
-![NumPy Version](https://img.shields.io/badge/NumPy-v.1.26.0%20-blue.svg)
 
 
 
