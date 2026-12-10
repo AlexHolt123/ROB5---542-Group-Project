@@ -29,17 +29,6 @@ class GraspControlNode(Node):
             "Ring",
             "Pinky",
         ]
-
-        # ROB5 hand_ui CHANGE: "force_source" / "slip_source"
-        # Which sensor each finger uses, if it is not its own.
-        # Cable Pinch: only the index tip has a force sensor (FSR) and only
-        # the thumb tip has a slip sensor (piezo); the other two sensors sit
-        # on another joint and never touch the cable. In a pinch both
-        # fingers press on the same cable, so the index FSR measures the
-        # grip force of both fingers, and the thumb piezo sees the slip of
-        # both. So both fingers use index force (1) and thumb slip (0).
-        # Fingers not listed use their own sensors (as before).
-
         self.grasp_modes = {
             1: {
                 "name": "Cable Pinch",
@@ -63,11 +52,6 @@ class GraspControlNode(Node):
 
         self.contact_on_threshold = 0.4
 
-        # ROB5 hand_ui CHANGE: contact is only lost when the force has stayed
-        # at or below contact_off_threshold for contact_off_hold_time.
-        # Before: lost at once below 0.20 N. During a slip the FSR force drops,
-        # so contact was lost (slip detection off, baseline reset) exactly
-        # when the cable slid. Tested offline on bags r.2.1+3.2 and run_2.
         self.contact_off_threshold = 0.05
         self.contact_off_hold_time = 0.5
 
@@ -116,15 +100,8 @@ class GraspControlNode(Node):
             False,
         ]
 
-        # ROB5 hand_ui CHANGE: time the force first went below
-        # contact_off_threshold (None = not below).
         self.contact_below_since = [None] * 5
 
-        # ROB5 hand_ui CHANGE: False after "open"/"estop" on
-        # /hand/grasp_command, True again after "close". While False no
-        # contact (and so no slip) is detected, so the opening hand is not
-        # reported as slip. True at start, so nothing changes until the UI
-        # sends a command.
         self.grasp_armed = True
 
         self.contact_reference_force = [
@@ -317,10 +294,6 @@ class GraspControlNode(Node):
             "/tactile/slip_baseline",
             10,
         )
-
-        # ROB5 hand_ui CHANGE: the force each finger is controlled with,
-        # after force_source (see grasp_modes). force_controller_node uses
-        # this instead of /tactile/force.
 
         self.grasp_force_publisher = self.create_publisher(
             Float32MultiArray,
@@ -699,11 +672,6 @@ class GraspControlNode(Node):
                 )
             )
 
-            # Downward changes are always allowed.
-            #
-            # Upward changes are allowed only while
-            # still below the slip threshold.
-
             if (
                 difference <= 0.0
                 or difference
@@ -772,7 +740,6 @@ class GraspControlNode(Node):
 
                 continue
 
-            # ROB5 hand_ui CHANGE: force_source (was latest_force[finger])
             measured_force = (
                 self.latest_force[
                     self.sensor_source(finger, "force_source")
@@ -780,21 +747,15 @@ class GraspControlNode(Node):
             )
 
             if finger == self.THUMB:
-                # Thumb has no usable FSR. Its contact/force state is
-                # represented by the force-feedback fingers below.
                 self.reset_force_state(finger)
                 continue
 
             if not self.grasp_armed:
 
-                # ROB5 hand_ui CHANGE: hand opened / E-stop
                 contact = False
 
             elif self.contact_detected[finger]:
 
-                # ROB5 hand_ui CHANGE: keep contact until the force has
-                # been at or below contact_off_threshold for
-                # contact_off_hold_time.
                 if measured_force > self.contact_off_threshold:
 
                     self.contact_below_since[finger] = None
@@ -1193,9 +1154,6 @@ class GraspControlNode(Node):
             grasp_slip
         )
 
-        # The thumb is an actuator and slip sensor, not a force-feedback
-        # channel. Give it a positive target while any force-sensing active
-        # finger is in contact so the hand driver's thumb enters FORCE.
         thumb_target = max(
             (
                 self.target_force[finger]
